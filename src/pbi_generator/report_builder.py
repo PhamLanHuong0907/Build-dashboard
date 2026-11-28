@@ -266,10 +266,14 @@ class ReportBuilder:
             slicer_vtype = "slicer"
 
         objects: Dict[str, Any] = {
-            "header": [{"properties": {"show": _lit_bool(True), "text": _lit_str(slicer_spec["title"])}}]
+            "header": [{"properties": {"show": _lit_bool(True), "text": _lit_str(slicer_spec["title"]), "textSize": _lit_num(9)}}]
         }
         if slicer_vtype == "slicer":
             objects["data"] = [{"properties": {"mode": _lit_str(mode)}}]
+            if str(mode).lower() == "between":
+                # Keep both From/To date inputs cleanly visible side-by-side within the top slicer bar
+                objects["date"] = [{"properties": {"textSize": _lit_num(9)}}]
+                objects["slider"] = [{"properties": {"show": _lit_bool(False)}}]
 
         config: Dict[str, Any] = {
             "name": slicer_spec["id"],
@@ -713,16 +717,25 @@ class ReportBuilder:
             vcs.append(self._build_header_visual(dash["id"], dash["title"], dash.get("subtitle", ""), z_counter))
             z_counter += 100
 
-            # 2. Slicers Bar (y=58, h=64)
+            # 2. Slicers Bar (y=58, h=64) — give Between date slicers wider space (~275px) so BOTH From & To date boxes fit side-by-side!
             slicers = dash.get("slicers", [])
             if slicers:
                 n_slicers = len(slicers)
                 gap = 8
                 total_w = 1248
-                s_w = (total_w - gap * (n_slicers - 1)) // n_slicers
+                avail_w = total_w - gap * (n_slicers - 1)
+                weights = [1.55 if str(s.get("mode", "")).lower() == "between" else 1.0 for s in slicers]
+                sum_w = sum(weights) or 1.0
+                s_widths = [int(avail_w * wt / sum_w) for wt in weights]
+                # Distribute rounding remainder to the first Between slicer (or first slicer)
+                rem = avail_w - sum(s_widths)
+                if rem:
+                    s_widths[0] += rem
+                cur_x = 16
                 for s_idx, s_spec in enumerate(slicers):
-                    s_x = 16 + s_idx * (s_w + gap)
-                    vcs.append(self._build_slicer_visual(s_spec, s_x, 58, s_w, 64, z_counter))
+                    sw = s_widths[s_idx]
+                    vcs.append(self._build_slicer_visual(s_spec, cur_x, 58, sw, 64, z_counter))
+                    cur_x += sw + gap
                     z_counter += 100
 
             # 3. KPI Cards Row (y=128, h=76)
