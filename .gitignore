@@ -25,9 +25,12 @@ c_t_ph_n_t_ch_nghi_p_v_v_thi_t_k_dashboard_power_bi.md
 config/project_blueprint.json
 config/project_spec.yaml
 *.pbip
+*.pbix
 *.pbit
 *.parquet
 *.pbiviz
+**/.pbi/cache.abf
+**/.pbi/localSettings.json
 
 # OS / IDE clutter
 .DS_Store

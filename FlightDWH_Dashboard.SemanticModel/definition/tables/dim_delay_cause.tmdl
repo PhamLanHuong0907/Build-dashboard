@@ -1,0 +1,57 @@
+table dim_delay_cause
+	lineageTag: 36a133a3-d190-4653-946e-54e1cf0607c2
+
+	column DelayCauseKey
+		dataType: int64
+		formatString: 0
+		lineageTag: 8044557f-d6c4-4323-b6d3-325a368772b9
+		summarizeBy: none
+		sourceColumn: DelayCauseKey
+
+		annotation SummarizationSetBy = Automatic
+
+	column CauseName
+		dataType: string
+		lineageTag: 88873a5c-b14a-4840-b37f-117a5df08cdf
+		summarizeBy: none
+		sourceColumn: CauseName
+
+		annotation SummarizationSetBy = Automatic
+
+	column CauseNameVI
+		dataType: string
+		lineageTag: 399d0086-75de-4673-873b-ae988511c0ba
+		summarizeBy: none
+		sourceColumn: CauseNameVI
+
+		annotation SummarizationSetBy = Automatic
+
+	column CauseGroup
+		dataType: string
+		lineageTag: 9f5ebfac-7a99-4a96-830f-3b74b15b0b6e
+		summarizeBy: none
+		sourceColumn: CauseGroup
+
+		annotation SummarizationSetBy = Automatic
+
+	column CauseGroupVI
+		dataType: string
+		lineageTag: e7b3961c-f19f-4e3e-831e-0e6cd0e17bdf
+		summarizeBy: none
+		sourceColumn: CauseGroupVI
+
+		annotation SummarizationSetBy = Automatic
+
+	partition dim_delay_cause = m
+		mode: import
+		source =
+				let
+				  Source = Sql.Database("localhost", "FlightDWH"),
+				  #"Navigation 1" = Source{[Schema = "mart_cause", Item = "dim_delay_cause"]}[Data]
+				in
+				  #"Navigation 1"
+
+	changedProperty = Name
+
+	annotation PBI_ResultType = Table
+

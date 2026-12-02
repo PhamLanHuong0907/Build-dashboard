@@ -1,0 +1,40 @@
+table dim_cancellation
+	lineageTag: 06d5d17f-9d7a-424c-87c6-c518a40daa78
+
+	column CancellationKey
+		dataType: string
+		lineageTag: 8fb8b9c0-54b7-4f0c-a3ff-9657f8b7b7f8
+		summarizeBy: none
+		sourceColumn: CancellationKey
+
+		annotation SummarizationSetBy = Automatic
+
+	column ReasonName
+		dataType: string
+		lineageTag: f48acbcf-96d6-49f2-85b1-a95d06fe262b
+		summarizeBy: none
+		sourceColumn: ReasonName
+
+		annotation SummarizationSetBy = Automatic
+
+	column ReasonNameVI
+		dataType: string
+		lineageTag: 1fd193f2-e47f-4a06-930c-9a5611ec6262
+		summarizeBy: none
+		sourceColumn: ReasonNameVI
+
+		annotation SummarizationSetBy = Automatic
+
+	partition dim_cancellation = m
+		mode: import
+		source =
+				let
+				  Source = Sql.Database("localhost", "FlightDWH"),
+				  #"Navigation 1" = Source{[Schema = "mart_perf", Item = "dim_cancellation"]}[Data]
+				in
+				  #"Navigation 1"
+
+	changedProperty = Name
+
+	annotation PBI_ResultType = Table
+

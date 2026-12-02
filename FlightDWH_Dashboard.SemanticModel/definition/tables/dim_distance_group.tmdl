@@ -1,0 +1,51 @@
+table dim_distance_group
+	lineageTag: 542488c6-1177-470b-8a6c-f758b15e4893
+
+	column DistanceGroupKey
+		dataType: int64
+		formatString: 0
+		lineageTag: 0877cc90-1121-4627-a843-0bd1cdea0969
+		summarizeBy: none
+		sourceColumn: DistanceGroupKey
+
+		annotation SummarizationSetBy = Automatic
+
+	column GroupName
+		dataType: string
+		lineageTag: f4a026cb-d15c-4868-934b-3fd81dc44e9a
+		summarizeBy: none
+		sourceColumn: GroupName
+
+		annotation SummarizationSetBy = Automatic
+
+	column MinMiles
+		dataType: int64
+		formatString: 0
+		lineageTag: 2829941f-a2f9-4ae7-860d-c70c0f3ed81c
+		summarizeBy: none
+		sourceColumn: MinMiles
+
+		annotation SummarizationSetBy = Automatic
+
+	column MaxMiles
+		dataType: int64
+		formatString: 0
+		lineageTag: 09aef6b1-9a44-4eb1-a44d-fc7f890d0a56
+		summarizeBy: none
+		sourceColumn: MaxMiles
+
+		annotation SummarizationSetBy = Automatic
+
+	partition dim_distance_group = m
+		mode: import
+		source =
+				let
+				  Source = Sql.Database("localhost", "FlightDWH"),
+				  #"Navigation 1" = Source{[Schema = "mart_perf", Item = "dim_distance_group"]}[Data]
+				in
+				  #"Navigation 1"
+
+	changedProperty = Name
+
+	annotation PBI_ResultType = Table
+

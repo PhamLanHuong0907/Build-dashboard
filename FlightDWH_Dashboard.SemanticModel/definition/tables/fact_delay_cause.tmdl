@@ -1,0 +1,105 @@
+table fact_delay_cause
+	lineageTag: 47ae57fd-dd4a-4d9d-809d-bd7bfecdedd5
+
+	measure 'Cause Share' =
+			
+			DIVIDE (
+			    SUM ( fact_delay_cause[DelayMinutes] ),
+			    CALCULATE ( SUM ( fact_delay_cause[DelayMinutes] ), ALL ( dim_delay_cause ) )
+			)
+		formatString: 0.00%;-0.00%;0.00%
+		lineageTag: b92bbfd0-0835-4378-b090-0c9595a76516
+
+	measure 'Cause Cumulative Share (%)' = VAR curMins = [Total Delay Cause Minutes] VAR totalMins = CALCULATE([Total Delay Cause Minutes], ALLSELECTED('dim_delay_cause'[CauseNameVI])) VAR cumMins = SUMX(FILTER(ALLSELECTED('dim_delay_cause'[CauseNameVI]), [Total Delay Cause Minutes] >= curMins), [Total Delay Cause Minutes]) RETURN IF(NOT ISBLANK(curMins), DIVIDE(cumMins, totalMins))
+		formatString: 0.00%
+		lineageTag: 9c4f21a1-5b88-4e20-b63a-7a3e0d921103
+
+	column FlightKey
+		dataType: int64
+		formatString: 0
+		lineageTag: 750a84c4-6c67-4f6c-b043-78aae96c9a5c
+		summarizeBy: count
+		sourceColumn: FlightKey
+
+		annotation SummarizationSetBy = Automatic
+
+	column DelayCauseKey
+		dataType: int64
+		formatString: 0
+		lineageTag: 853fa595-722b-4c32-b26d-0001b0bb0d37
+		summarizeBy: none
+		sourceColumn: DelayCauseKey
+
+		annotation SummarizationSetBy = Automatic
+
+	column DateKey
+		dataType: int64
+		formatString: 0
+		lineageTag: a244d87a-a877-4f3e-89db-4a6e67bed593
+		summarizeBy: none
+		sourceColumn: DateKey
+
+		annotation SummarizationSetBy = Automatic
+
+	column AirlineKey
+		dataType: int64
+		formatString: 0
+		lineageTag: 180ff04d-daee-4630-b446-3d32d8779b15
+		summarizeBy: none
+		sourceColumn: AirlineKey
+
+		annotation SummarizationSetBy = Automatic
+
+	column OriginAirportKey
+		dataType: int64
+		formatString: 0
+		lineageTag: 18b5bb00-b545-48ba-9a2e-fc007b367bbb
+		summarizeBy: none
+		sourceColumn: OriginAirportKey
+
+		annotation SummarizationSetBy = Automatic
+
+	column DestAirportKey
+		dataType: int64
+		formatString: 0
+		lineageTag: 4074bf18-2383-42f2-ab53-b2885fe4c5df
+		summarizeBy: none
+		sourceColumn: DestAirportKey
+
+		annotation SummarizationSetBy = Automatic
+
+	column DelayMinutes
+		dataType: int64
+		formatString: 0
+		lineageTag: f9a448ab-1359-4340-a6f2-bfd03faf0e21
+		summarizeBy: sum
+		sourceColumn: DelayMinutes
+
+		annotation SummarizationSetBy = Automatic
+
+	column SourceMonth
+		dataType: string
+		lineageTag: eac2e539-74f2-4fd1-beb7-83f8568470b7
+		summarizeBy: none
+		sourceColumn: SourceMonth
+
+		annotation SummarizationSetBy = Automatic
+
+	column IsPrimaryCause = VAR curFlight = 'fact_delay_cause'[FlightKey] VAR curMins = 'fact_delay_cause'[DelayMinutes] VAR curKey = 'fact_delay_cause'[DelayCauseKey] VAR maxMins = CALCULATE(MAX('fact_delay_cause'[DelayMinutes]), REMOVEFILTERS('fact_delay_cause'), 'fact_delay_cause'[FlightKey] = curFlight) VAR winKey = CALCULATE(MIN('fact_delay_cause'[DelayCauseKey]), REMOVEFILTERS('fact_delay_cause'), 'fact_delay_cause'[FlightKey] = curFlight, 'fact_delay_cause'[DelayMinutes] = maxMins) RETURN curMins > 0 && curMins = maxMins && curKey = winKey
+		dataType: boolean
+		lineageTag: 297f9df4-257c-4be4-8a67-325f9f2dc406
+		summarizeBy: none
+
+	partition fact_delay_cause = m
+		mode: import
+		source =
+				let
+				  Source = Sql.Database("localhost", "FlightDWH"),
+				  #"Navigation 1" = Source{[Schema = "mart_cause", Item = "fact_delay_cause"]}[Data]
+				in
+				  #"Navigation 1"
+
+	changedProperty = Name
+
+	annotation PBI_ResultType = Table
+

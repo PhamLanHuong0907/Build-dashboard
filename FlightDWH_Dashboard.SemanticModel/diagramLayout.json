@@ -1,0 +1,158 @@
+{
+  "version": "1.1.0",
+  "diagrams": [
+    {
+      "ordinal": 0,
+      "scrollPosition": {
+        "x": 202.66658110318733,
+        "y": 0
+      },
+      "nodes": [
+        {
+          "location": {
+            "x": 50,
+            "y": 375.28347770006883
+          },
+          "nodeIndex": "dim_delay_cause",
+          "size": {
+            "height": 200,
+            "width": 234
+          },
+          "zIndex": 1
+        },
+        {
+          "location": {
+            "x": 380.29648634446426,
+            "y": 277.88499348944083
+          },
+          "nodeIndex": "fact_delay_cause",
+          "size": {
+            "height": 272,
+            "width": 234
+          },
+          "zIndex": 2
+        },
+        {
+          "location": {
+            "x": 615.07751844980123,
+            "y": 51.375268999999932
+          },
+          "nodeIndex": "dim_airline",
+          "nodeLineageTag": "70672164-c661-4cbf-a781-05b1f54f8c8f",
+          "size": {
+            "height": 176,
+            "width": 234
+          },
+          "zIndex": 3
+        },
+        {
+          "location": {
+            "x": 997.13495808219182,
+            "y": 844.07096732217315
+          },
+          "nodeIndex": "dim_cancellation",
+          "size": {
+            "height": 152,
+            "width": 234
+          },
+          "zIndex": 4
+        },
+        {
+          "location": {
+            "x": 905.743606724377,
+            "y": 0
+          },
+          "nodeIndex": "dim_date",
+          "nodeLineageTag": "b02458e4-7379-46f7-bc27-4ba6c41353b1",
+          "size": {
+            "height": 300,
+            "width": 234
+          },
+          "zIndex": 5
+        },
+        {
+          "location": {
+            "x": 1195.8014415394325,
+            "y": 543.3717499620667
+          },
+          "nodeIndex": "dim_delay_bucket",
+          "size": {
+            "height": 248,
+            "width": 234
+          },
+          "zIndex": 6
+        },
+        {
+          "location": {
+            "x": 622.83757613689863,
+            "y": 603.35565404120189
+          },
+          "nodeIndex": "dim_dest_airport",
+          "size": {
+            "height": 272,
+            "width": 234
+          },
+          "zIndex": 7
+        },
+        {
+          "location": {
+            "x": 1196.9146242338093,
+            "y": 184.40492739620504
+          },
+          "nodeIndex": "dim_distance_group",
+          "size": {
+            "height": 176,
+            "width": 234
+          },
+          "zIndex": 8
+        },
+        {
+          "location": {
+            "x": 337.09739832289006,
+            "y": 603.26622594594835
+          },
+          "nodeIndex": "dim_origin_airport",
+          "size": {
+            "height": 272,
+            "width": 234
+          },
+          "zIndex": 11
+        },
+        {
+          "location": {
+            "x": 1446.858673233809,
+            "y": 381.88865366108661
+          },
+          "nodeIndex": "dim_time",
+          "nodeLineageTag": "af7f0b26-edd3-4b06-b0fb-ecc286f55a63",
+          "size": {
+            "height": 176,
+            "width": 234
+          },
+          "zIndex": 9
+        },
+        {
+          "location": {
+            "x": 909.83330476706124,
+            "y": 371.79542940650333
+          },
+          "nodeIndex": "fact_flight",
+          "nodeLineageTag": "e06a8ada-55f6-48c7-97b5-5e11b727319c",
+          "size": {
+            "height": 300,
+            "width": 234
+          },
+          "zIndex": 10
+        }
+      ],
+      "name": "All tables",
+      "zoomValue": 56.447393005377812,
+      "pinKeyFieldsToTop": false,
+      "showExtraHeaderInfo": false,
+      "hideKeyFieldsWhenCollapsed": false,
+      "tablesLocked": false
+    }
+  ],
+  "selectedDiagram": "All tables",
+  "defaultDiagram": "All tables"
+}

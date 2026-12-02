@@ -1,0 +1,32 @@
+model Model
+	culture: en-US
+	defaultPowerBIDataSourceVersion: powerBI_V3
+	sourceQueryCulture: en-SG
+	valueFilterBehavior: independent
+	dataAccessOptions
+		legacyRedirects
+		returnErrorValuesAsNull
+
+annotation __PBI_TimeIntelligenceEnabled = 1
+
+annotation PBI_QueryOrder = ["dim_delay_cause","fact_delay_cause","dim_airline","dim_cancellation","dim_date","dim_delay_bucket","dim_dest_airport","dim_distance_group","dim_origin_airport","dim_time","fact_flight"]
+
+annotation PBI_ProTooling = ["DevMode","WebModelingEdit"]
+
+ref table dim_delay_cause
+ref table fact_delay_cause
+ref table dim_airline
+ref table dim_cancellation
+ref table dim_date
+ref table DateTableTemplate_7f724eff-cf9a-4e0b-ace4-da8e2db6be83
+ref table dim_delay_bucket
+ref table dim_dest_airport
+ref table dim_distance_group
+ref table dim_origin_airport
+ref table dim_time
+ref table fact_flight
+ref table LocalDateTable_56f6a6f4-d8de-4549-a5e6-a99f9e3e2eae
+ref table LocalDateTable_c69ca907-d193-483a-9875-71376e3ff94a
+
+ref cultureInfo en-US
+

@@ -1,0 +1,149 @@
+table dim_date
+	lineageTag: b02458e4-7379-46f7-bc27-4ba6c41353b1
+	dataCategory: Time
+
+	column DateKey
+		dataType: int64
+		formatString: 0
+		lineageTag: efe0edd5-803a-41fc-91ae-914ded162254
+		summarizeBy: none
+		sourceColumn: DateKey
+
+		annotation SummarizationSetBy = Automatic
+
+	column FullDate
+		dataType: dateTime
+		isKey
+		formatString: Long Date
+		lineageTag: 65511a97-a405-456a-827e-88921c5023c5
+		summarizeBy: none
+		sourceColumn: FullDate
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation UnderlyingDateTimeDataType = Date
+
+	column Year
+		dataType: int64
+		formatString: 0
+		lineageTag: 6fc9039f-e346-4437-9bdb-596fd3c55d43
+		summarizeBy: sum
+		sourceColumn: Year
+
+		annotation SummarizationSetBy = Automatic
+
+	column Quarter
+		dataType: int64
+		formatString: 0
+		lineageTag: 20133771-4c17-464b-81b3-ed4fb0093059
+		summarizeBy: sum
+		sourceColumn: Quarter
+
+		annotation SummarizationSetBy = Automatic
+
+	column QuarterLabel
+		dataType: string
+		lineageTag: fc1f4aae-1601-464b-a3d9-6758fbf26960
+		summarizeBy: none
+		sourceColumn: QuarterLabel
+
+		annotation SummarizationSetBy = Automatic
+
+	column Month
+		dataType: int64
+		formatString: 0
+		lineageTag: c3db1596-fbc9-4fec-850a-4ec14b42bf28
+		summarizeBy: sum
+		sourceColumn: Month
+
+		annotation SummarizationSetBy = Automatic
+
+	column MonthName
+		dataType: string
+		lineageTag: 734ed67e-6bce-4fb0-bef0-f0f6c08aedde
+		summarizeBy: none
+		sourceColumn: MonthName
+		sortByColumn: Month
+
+		changedProperty = SortByColumn
+
+		annotation SummarizationSetBy = Automatic
+
+	column YearMonth
+		dataType: string
+		lineageTag: 7fb7d567-8ed4-43e8-96fb-a17e207fa6f0
+		summarizeBy: none
+		sourceColumn: YearMonth
+
+		annotation SummarizationSetBy = Automatic
+
+	column Day
+		dataType: int64
+		formatString: 0
+		lineageTag: 35fc22d8-b0e9-48a1-88e4-a79784f7a3ce
+		summarizeBy: sum
+		sourceColumn: Day
+
+		annotation SummarizationSetBy = Automatic
+
+	column DayOfWeek
+		dataType: int64
+		formatString: 0
+		lineageTag: 0c4f7a14-e5b3-4a81-bf82-0ab829ab3a5d
+		summarizeBy: sum
+		sourceColumn: DayOfWeek
+
+		annotation SummarizationSetBy = Automatic
+
+	column DayName
+		dataType: string
+		lineageTag: de7b8b56-54ef-4185-94e8-d2f497b6739e
+		summarizeBy: none
+		sourceColumn: DayName
+
+		annotation SummarizationSetBy = Automatic
+
+	column IsWeekend
+		dataType: boolean
+		formatString: """TRUE"";""TRUE"";""FALSE"""
+		lineageTag: 4cbbb76e-eba7-4348-b078-8c990eed2aa2
+		summarizeBy: none
+		sourceColumn: IsWeekend
+
+		annotation SummarizationSetBy = Automatic
+
+	column IsHoliday
+		dataType: boolean
+		formatString: """TRUE"";""TRUE"";""FALSE"""
+		lineageTag: 87213209-33f9-4b68-9289-05dafe68cfc2
+		summarizeBy: none
+		sourceColumn: IsHoliday
+
+		annotation SummarizationSetBy = Automatic
+
+	column HolidayName
+		dataType: string
+		lineageTag: 2ebf5479-b167-49ff-964e-53d49cb2b9a3
+		summarizeBy: none
+		sourceColumn: HolidayName
+
+		annotation SummarizationSetBy = Automatic
+
+	column DayType = SWITCH(TRUE(), 'dim_date'[IsHoliday] = TRUE(), "Ngày lễ (Holiday)", 'dim_date'[IsWeekend] = TRUE(), "Cuối tuần (Weekend)", "Ngày thường (Weekday)")
+		dataType: string
+		lineageTag: 0765f788-6309-42bb-88d1-ad4cf809270b
+		summarizeBy: none
+
+	partition dim_date = m
+		mode: import
+		source =
+				let
+				  Source = Sql.Database("localhost", "FlightDWH"),
+				  #"Navigation 1" = Source{[Schema = "mart_perf", Item = "dim_date"]}[Data]
+				in
+				  #"Navigation 1"
+
+	changedProperty = Name
+
+	annotation PBI_ResultType = Table
+

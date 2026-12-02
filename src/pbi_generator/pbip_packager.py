@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any, Dict
 
 from src.pbi_generator.bim_builder import build_model_bim
-from src.pbi_generator.report_builder import ReportBuilder
+from src.pbi_generator.report_builder import ReportBuilder, merge_with_existing_report
 
 
 BASE_THEME_JSON = {
@@ -52,6 +52,10 @@ CONTENT_TYPES_XML = """<?xml version="1.0" encoding="utf-8"?>
 
 
 def generate_pbi_artifacts(workspace_dir: str, blueprint: Dict[str, Any]) -> Dict[str, Any]:
+    if blueprint.get("project", {}).get("dataset_mode") == "existing_pbip":
+        from src.parser.pbip_importer import package_from_existing_pbip
+        return package_from_existing_pbip(workspace_dir, blueprint)
+
     root = Path(workspace_dir)
     out_dir = root / blueprint["project"].get("output_pbi_dir", "output_pbi")
     proj_name = blueprint["project"]["name"]
@@ -59,6 +63,28 @@ def generate_pbi_artifacts(workspace_dir: str, blueprint: Dict[str, Any]) -> Dic
 
     # 1. Build Semantic Model (model.bim) and Report Layout (report.json)
     model_bim = build_model_bim(workspace_dir, blueprint)
+    # Inject any user-defined Calculated Columns (from Tab 6 DIM & Schema) into matching model.bim tables
+    custom_tbls = (blueprint.get("custom_schema") or {}).get("tables") or []
+    if custom_tbls:
+        bim_by_name = {t["name"].lower(): t for t in model_bim.get("model", {}).get("tables", [])}
+        for ct in custom_tbls:
+            tname = (ct.get("name") or "").strip().lower()
+            if tname not in bim_by_name:
+                continue
+            bt = bim_by_name[tname]
+            existing_c = {c["name"].lower() for c in bt.get("columns", [])}
+            for col in ct.get("columns", []):
+                cname = (col.get("name") or "").strip()
+                expr = " ".join(str(col.get("expression") or "").splitlines()).strip()
+                if cname and expr and cname.lower() not in existing_c:
+                    bt.setdefault("columns", []).append({
+                        "type": "calculated",
+                        "name": cname,
+                        "dataType": (col.get("dataType") or "string").strip(),
+                        "expression": expr,
+                        "summarizeBy": "none",
+                    })
+                    existing_c.add(cname.lower())
     report_builder = ReportBuilder(blueprint, workspace_dir=workspace_dir)
     report_json = report_builder.build_report_json()
 
@@ -125,6 +151,8 @@ def generate_pbi_artifacts(workspace_dir: str, blueprint: Dict[str, Any]) -> Dic
         }, indent=2),
         encoding="utf-8",
     )
+    # Preserve manual pages, visuals, colors, and tooltip bindings edited in Power BI Desktop
+    report_json = merge_with_existing_report(report_json, rep_dir / "report.json")
     (rep_dir / "report.json").write_text(
         json.dumps(report_json, indent=2, ensure_ascii=False), encoding="utf-8"
     )

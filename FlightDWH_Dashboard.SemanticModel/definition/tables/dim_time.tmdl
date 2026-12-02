@@ -1,0 +1,53 @@
+table dim_time
+	lineageTag: af7f0b26-edd3-4b06-b0fb-ecc286f55a63
+
+	column TimeKey
+		dataType: int64
+		formatString: 0
+		lineageTag: 853bfe9f-9111-4c5b-9fe4-67eb5abd76ac
+		summarizeBy: none
+		sourceColumn: TimeKey
+
+		annotation SummarizationSetBy = Automatic
+
+	column HourLabel
+		dataType: string
+		lineageTag: 579bcfa6-b0f1-4867-b0b8-4ef3046e3670
+		summarizeBy: none
+		sourceColumn: HourLabel
+
+		annotation SummarizationSetBy = Automatic
+
+	column DayPartKey
+		dataType: int64
+		formatString: 0
+		lineageTag: 414a3abf-0dce-43db-9f10-59c7d8a27dc0
+		summarizeBy: none
+		sourceColumn: DayPartKey
+
+		annotation SummarizationSetBy = Automatic
+
+	column DayPart
+		dataType: string
+		lineageTag: 2909b281-fd07-4ca5-ae8e-46061d5f0595
+		summarizeBy: none
+		sourceColumn: DayPart
+		sortByColumn: DayPartKey
+
+		changedProperty = SortByColumn
+
+		annotation SummarizationSetBy = Automatic
+
+	partition dim_time = m
+		mode: import
+		source =
+				let
+				  Source = Sql.Database("localhost", "FlightDWH"),
+				  #"Navigation 1" = Source{[Schema = "mart_perf", Item = "dim_time"]}[Data]
+				in
+				  #"Navigation 1"
+
+	changedProperty = Name
+
+	annotation PBI_ResultType = Table
+

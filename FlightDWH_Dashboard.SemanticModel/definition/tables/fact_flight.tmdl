@@ -1,0 +1,641 @@
+table fact_flight
+	lineageTag: e06a8ada-55f6-48c7-97b5-5e11b727319c
+
+	measure Ntotal = COUNTROWS ( fact_flight )
+		formatString: 0
+		lineageTag: 5767aad9-fb7c-49a2-b4e3-bea06cb5a2ef
+
+	measure N_cancelled0 = CALCULATE ( [Ntotal], fact_flight[IsCancelled] = FALSE () )
+		formatString: 0
+		lineageTag: ad0c5bbc-a825-4ebe-b371-ae4049f55ccb
+
+	measure 'Cancellation Rate' = DIVIDE ( CALCULATE ( [Ntotal], fact_flight[IsCancelled] = TRUE () ), [Ntotal] )
+		formatString: 0.00%;-0.00%;0.00%
+		lineageTag: 720ee60b-43c0-4a07-a354-c9ffa9d5f8a5
+
+	measure 'Diversion Rate' = DIVIDE ( CALCULATE ( [Ntotal], fact_flight[IsDiverted] = TRUE () ), [N_cancelled0] )
+		formatString: 0.00%;-0.00%;0.00%
+		lineageTag: 56366ff3-1f40-412a-a1b9-15179d2af1f2
+
+	measure 'Arrival OTP' =
+			
+			DIVIDE (
+			    CALCULATE ( [Ntotal], fact_flight[IsArrOTPEligible] = TRUE (), fact_flight[ArrDel15] = FALSE () ),
+			    CALCULATE ( [Ntotal], fact_flight[IsArrOTPEligible] = TRUE () )
+			)
+		formatString: 0.00%;-0.00%;0.00%
+		lineageTag: 0bc47b7c-af11-4318-8bf6-633a779f0c51
+
+	measure 'Avg Arr Delay Min' = AVERAGE ( fact_flight[ArrDelayMinutes] )
+		lineageTag: f6d9b842-cdbe-4e63-89e2-b9c578312110
+
+		annotation PBI_FormatHint = {"isGeneralNumber":true}
+
+	measure 'Ntotal Label' = FORMAT ( [Ntotal], "#,0" )
+		lineageTag: 6dab3504-b295-45dd-a5b3-dc98ba30da04
+
+	measure 'DayType Color' = IF(     HASONEVALUE('dim_date'[FullDate]),     SWITCH(         SELECTEDVALUE('dim_date'[DayType]),         "Ngày lễ (Holiday)", "#EF4444",         "Cuối tuần (Weekend)", "#F59E0B",         "#3B82F6"     ),     "#2563EB" )
+		formatString: #,##0
+		lineageTag: 667f1b1a-9fd6-47a8-975a-ee3be123eb6b
+
+	measure 'Origin Traffic Bin (X)' = MAX('fact_flight'[OriginTrafficBin])
+		formatString: #,##0
+		lineageTag: 80315d1e-480b-49ad-8ef3-e2545c8b5c9a
+
+	measure 'Total Flights' = COUNTROWS('fact_flight')
+		formatString: #,##0
+		lineageTag: 2ba37e88-f6d8-4546-acdd-432ef5dda7a7
+
+	measure 'Total Distance' = SUM(fact_flight[Distance])
+		formatString: #,##0
+		lineageTag: 4ec4397d-016e-4010-8ea5-cb528282b9b0
+
+	measure 'Total Delay Cause Minutes' = SUM(fact_delay_cause[DelayMinutes])
+		formatString: #,##0
+		lineageTag: 64c2e26a-baee-4c5d-b154-6f37bf36ad07
+
+	measure 'Avg Distance' = AVERAGE('fact_flight'[Distance])
+		formatString: 0.0
+		lineageTag: fc15b440-cf1e-4f19-988c-2f32090f8f11
+
+	measure 'Avg AirTime' = CALCULATE( AVERAGE('fact_flight'[AirTime]), 'fact_flight'[IsCancelled] = FALSE(), 'fact_flight'[IsDiverted] = FALSE() )
+		formatString: 0.0
+		lineageTag: 699c4536-0356-4144-a7f5-38923948f186
+
+	measure 'Total Airlines' = DISTINCTCOUNT('fact_flight'[AirlineKey])
+		formatString: #,##0
+		lineageTag: 3a2aaa4e-9501-4d26-b96a-1184360f8a20
+
+		changedProperty = IsHidden
+
+	measure 'Non-Cancelled Flights' = CALCULATE( [Total Flights], 'fact_flight'[IsCancelled] = FALSE() )
+		formatString: #,##0
+		lineageTag: 1ec780e0-4572-48ba-8e6c-1c283aa0be23
+
+	measure 'Eligible Arr OTP Flights' = CALCULATE( [Total Flights], 'fact_flight'[IsArrOTPEligible] = TRUE() )
+		formatString: #,##0
+		lineageTag: 282a6aa0-1d60-4d0e-a044-fa6261af9ec5
+
+	measure 'Eligible Dep OTP Flights' = CALCULATE( [Total Flights], 'fact_flight'[IsDepOTPEligible] = TRUE() )
+		formatString: #,##0
+		lineageTag: 29c1dd06-d753-41f5-9763-420a90f6a248
+
+	measure 'Cancelled Flights' = CALCULATE( [Total Flights], 'fact_flight'[IsCancelled] = TRUE() )
+		formatString: #,##0
+		lineageTag: eacf6ac6-3a69-488d-9e77-9b26ec20ef6b
+
+	measure 'Diverted Flights' = CALCULATE( [Total Flights], 'fact_flight'[IsDiverted] = TRUE() )
+		formatString: #,##0
+		lineageTag: 6f510138-54bf-455f-b8db-e3255b7a748d
+
+	measure 'Delayed Flights (ArrDel15)' = CALCULATE( [Total Flights], 'fact_flight'[IsArrOTPEligible] = TRUE(), 'fact_flight'[ArrDel15] = TRUE() )
+		formatString: #,##0
+		lineageTag: f17d63dc-fb30-4929-82d0-928c058e63b0
+
+	measure 'Cancellation Rate (%)' = DIVIDE([Cancelled Flights], [Total Flights])
+		formatString: 0.00%
+		lineageTag: e47637d9-cf72-453d-b334-18b57f1c876c
+
+	measure 'Diversion Rate (%)' = DIVIDE([Diverted Flights], [Non-Cancelled Flights])
+		formatString: 0.00%
+		lineageTag: 48b8967a-a5da-4064-a9b6-3b3bc935e678
+
+	measure 'Completion Factor (%)' = DIVIDE([Non-Cancelled Flights], [Total Flights])
+		formatString: 0.00%
+		lineageTag: fba301b3-0585-4b8f-977c-ef5318229162
+
+	measure 'Departure OTP (%)' = DIVIDE( CALCULATE([Total Flights], 'fact_flight'[IsDepOTPEligible] = TRUE(), 'fact_flight'[DepDel15] = FALSE()), [Eligible Dep OTP Flights] )
+		formatString: 0.00%
+		lineageTag: 22807777-6998-45f0-826e-0be6f8117d4b
+
+	measure 'Arrival OTP (%)' = DIVIDE( CALCULATE([Total Flights], 'fact_flight'[IsArrOTPEligible] = TRUE(), 'fact_flight'[ArrDel15] = FALSE()), [Eligible Arr OTP Flights] )
+		formatString: 0.00%
+		lineageTag: 14dbace6-762f-4cad-a4e1-77a1258cd6a4
+
+	measure 'Arrival Del15 Rate (%)' = DIVIDE([Delayed Flights (ArrDel15)], [Eligible Arr OTP Flights])
+		formatString: 0.00%
+		lineageTag: 7a2915da-34ca-47af-92a8-2fe592829395
+
+	measure 'Avg DepDelay (Signed)' = CALCULATE( AVERAGE('fact_flight'[DepDelay]), 'fact_flight'[IsCancelled] = FALSE() )
+		formatString: 0.0
+		lineageTag: d5127a14-c475-46be-abbb-026a46d79fb8
+
+	measure 'Avg ArrDelay (Signed)' = CALCULATE( AVERAGE('fact_flight'[ArrDelay]), 'fact_flight'[IsArrOTPEligible] = TRUE() )
+		formatString: 0.0
+		lineageTag: 8e845510-a691-4ab4-aeab-0e4b7bc1892f
+
+	measure 'Delay Recovery (Mins)' = [Avg DepDelay (Signed)] - [Avg ArrDelay (Signed)]
+		formatString: #,##0
+		lineageTag: 37f735a5-53a1-441c-9cbb-bb0aa0f892e8
+
+	measure 'Avg DepDelayMinutes' = CALCULATE( AVERAGE('fact_flight'[DepDelayMinutes]), 'fact_flight'[IsCancelled] = FALSE() )
+		formatString: 0.0
+		lineageTag: e695dd95-f502-4f8b-8bcd-1fbf5cab076d
+
+	measure 'Avg ArrDelayMinutes' = CALCULATE( AVERAGE('fact_flight'[ArrDelayMinutes]), 'fact_flight'[IsArrOTPEligible] = TRUE() )
+		formatString: 0.0
+		lineageTag: 5fd403c5-a995-4f19-ae66-74e3eaadf34a
+
+	measure 'P95 ArrDelayMinutes' = CALCULATE( PERCENTILEX.INC('fact_flight', 'fact_flight'[ArrDelayMinutes], 0.95), 'fact_flight'[IsArrOTPEligible] = TRUE() )
+		formatString: 0.0
+		lineageTag: 0202aeff-f4dc-4444-a665-0662301bdc81
+
+	measure 'Avg TaxiOut' = CALCULATE( AVERAGE('fact_flight'[TaxiOut]), 'fact_flight'[IsCancelled] = FALSE() )
+		formatString: 0.0
+		lineageTag: dbca6e7f-e489-49e7-bace-5280abe51416
+
+	measure 'Avg TaxiIn' = CALCULATE( AVERAGE('fact_flight'[TaxiIn]), 'fact_flight'[IsCancelled] = FALSE(), 'fact_flight'[IsDiverted] = FALSE() )
+		formatString: 0.0
+		lineageTag: d7d64274-8767-4d6d-8743-938bc38213d9
+
+	measure 'Block Time Variance' = AVERAGEX( FILTER( 'fact_flight', 'fact_flight'[IsCancelled] = FALSE() && 'fact_flight'[IsDiverted] = FALSE() && NOT ISBLANK('fact_flight'[ActualElapsedTime]) && NOT ISBLANK('fact_flight'[CRSElapsedTime]) ), 'fact_flight'[ActualElapsedTime] - 'fact_flight'[CRSElapsedTime] )
+		formatString: 0.0
+		lineageTag: 48edf75f-bea9-416e-8077-db70ab0c855e
+
+	measure 'Flights Faster Or On Schedule' = CALCULATE( [Total Flights], 'fact_flight'[IsCancelled] = FALSE(), 'fact_flight'[IsDiverted] = FALSE(), 'fact_flight'[ActualElapsedTime] <= 'fact_flight'[CRSElapsedTime] )
+		formatString: #,##0
+		lineageTag: a443e57f-2ed3-422e-9acb-e7be397b01d8
+
+	measure 'Flights Slower Than Schedule' = CALCULATE( [Total Flights], 'fact_flight'[IsCancelled] = FALSE(), 'fact_flight'[IsDiverted] = FALSE(), 'fact_flight'[ActualElapsedTime] > 'fact_flight'[CRSElapsedTime] )
+		formatString: #,##0
+		lineageTag: e2aca6aa-c0b0-427d-ad0b-65d1d5b36ac0
+
+	measure 'Avg Air Speed (mph)' = AVERAGEX( FILTER( 'fact_flight', 'fact_flight'[IsCancelled] = FALSE() && 'fact_flight'[IsDiverted] = FALSE() && 'fact_flight'[AirTime] > 0 ), DIVIDE('fact_flight'[Distance] * 60, 'fact_flight'[AirTime]) )
+		formatString: 0.0
+		lineageTag: 02fded00-3769-4b1d-bdcd-b8c4b8eaf5e2
+
+	measure 'Carrier Cancelled Flights' = CALCULATE( [Total Flights], 'fact_flight'[IsCancelled] = TRUE(), 'fact_flight'[CancellationKey] = "A" )
+		formatString: #,##0
+		lineageTag: afed2ca6-6db7-4dc8-a535-a2bd65a1ef86
+
+	measure 'Carrier Cancellation Share (%)' = DIVIDE([Carrier Cancelled Flights], [Cancelled Flights])
+		formatString: 0.00%
+		lineageTag: a3404859-5f6e-4bf8-905f-4828c05bc29b
+
+	measure 'Carrier Cancellation Rate (%)' = DIVIDE([Carrier Cancelled Flights], [Total Flights])
+		formatString: 0.00%
+		lineageTag: 740416f9-38a8-48d8-97c1-9cf0aed0e127
+
+	measure 'Cause Share (%)' = DIVIDE( [Total Delay Cause Minutes], CALCULATE( [Total Delay Cause Minutes], REMOVEFILTERS('dim_delay_cause') ) )
+		formatString: 0.00%
+		lineageTag: a26c1334-6553-48d2-bcf8-96ab107602b3
+
+	measure 'Carrier Delay Minutes' = CALCULATE( [Total Delay Cause Minutes], 'dim_delay_cause'[CauseName] = "Carrier" )
+		formatString: #,##0
+		lineageTag: 92677100-1740-475f-9bf6-41eafcafa023
+
+	measure 'Late Aircraft Delay Minutes' = CALCULATE( [Total Delay Cause Minutes], 'dim_delay_cause'[CauseName] = "Late Aircraft" )
+		formatString: #,##0
+		lineageTag: fa806bda-06cc-41ad-95e2-251e0d0d259d
+
+	measure 'Carrier Delay Share (%)' = DIVIDE([Carrier Delay Minutes], [Total Delay Cause Minutes])
+		formatString: 0.00%
+		lineageTag: 30efd289-1c04-4c0b-b677-f2fee8726a86
+
+	measure 'Late Aircraft Delay Share (%)' = DIVIDE([Late Aircraft Delay Minutes], [Total Delay Cause Minutes])
+		formatString: 0.00%
+		lineageTag: 15509011-ad29-4669-8c9c-6b9da97a1698
+
+	measure 'Top 1 OTP Airline' = VAR TopTable = TOPN(1, VALUES('dim_airline'[AirlineName]), [Arrival OTP (%)], DESC) RETURN CONCATENATEX(TopTable, 'dim_airline'[AirlineName], ", ")
+		formatString: 0.00%
+		lineageTag: deebac9f-2a21-4e30-8f22-8bde2f894792
+
+	measure 'Total Routes' = COUNTROWS( SUMMARIZE( 'fact_flight', 'fact_flight'[OriginAirportKey], 'fact_flight'[DestAirportKey] ) )
+		formatString: #,##0
+		lineageTag: 6b80cb5e-8180-4968-9efc-037338f01d15
+
+	measure 'Origin Hourly Slots (n)' = COUNTROWS(SUMMARIZE(FILTER('fact_flight', 'fact_flight'[IsCancelled] = FALSE()), 'fact_flight'[OriginAirportKey], 'fact_flight'[DateKey], 'fact_flight'[DepTimeKey]))
+		formatString: #,##0
+		lineageTag: 0497aca5-5a12-46cc-8c87-40613caf7278
+
+	measure 'Median of AvgTaxiOut' = MEDIANX(SUMMARIZE(FILTER('fact_flight', 'fact_flight'[IsCancelled] = FALSE() && NOT ISBLANK('fact_flight'[TaxiOut])), 'fact_flight'[OriginAirportKey], 'fact_flight'[DateKey], 'fact_flight'[DepTimeKey]), CALCULATE(AVERAGE('fact_flight'[TaxiOut]), 'fact_flight'[IsCancelled] = FALSE()))
+		formatString: 0.0
+		lineageTag: e809b647-5e7a-473a-801b-6367ada92cdb
+
+	measure 'Median of MedianTaxiOut' = MEDIANX(SUMMARIZE(FILTER('fact_flight', 'fact_flight'[IsCancelled] = FALSE() && NOT ISBLANK('fact_flight'[TaxiOut])), 'fact_flight'[OriginAirportKey], 'fact_flight'[DateKey], 'fact_flight'[DepTimeKey]), CALCULATE(MEDIAN('fact_flight'[TaxiOut]), 'fact_flight'[IsCancelled] = FALSE()))
+		formatString: 0.0
+		lineageTag: 617e1780-f769-4cc5-9ea1-d3bb73ffda70
+
+	measure 'Dest Hourly Slots (n)' = COUNTROWS(SUMMARIZE(FILTER('fact_flight', 'fact_flight'[IsCancelled] = FALSE() && 'fact_flight'[IsDiverted] = FALSE()), 'fact_flight'[DestAirportKey], 'fact_flight'[DateKey], 'fact_flight'[DepTimeKey]))
+		formatString: #,##0
+		lineageTag: f6135223-3788-413a-bd9a-851f0ce7449f
+
+	measure 'Median of AvgTaxiIn' = MEDIANX(SUMMARIZE(FILTER('fact_flight', 'fact_flight'[IsCancelled] = FALSE() && 'fact_flight'[IsDiverted] = FALSE() && NOT ISBLANK('fact_flight'[TaxiIn])), 'fact_flight'[DestAirportKey], 'fact_flight'[DateKey], 'fact_flight'[DepTimeKey]), CALCULATE(AVERAGE('fact_flight'[TaxiIn]), 'fact_flight'[IsCancelled] = FALSE(), 'fact_flight'[IsDiverted] = FALSE()))
+		formatString: 0.0
+		lineageTag: 27d6b706-2196-4feb-8f5d-6b7241046c5b
+
+	measure 'Median of MedianTaxiIn' = MEDIANX(SUMMARIZE(FILTER('fact_flight', 'fact_flight'[IsCancelled] = FALSE() && 'fact_flight'[IsDiverted] = FALSE() && NOT ISBLANK('fact_flight'[TaxiIn])), 'fact_flight'[DestAirportKey], 'fact_flight'[DateKey], 'fact_flight'[DepTimeKey]), CALCULATE(MEDIAN('fact_flight'[TaxiIn]), 'fact_flight'[IsCancelled] = FALSE(), 'fact_flight'[IsDiverted] = FALSE()))
+		formatString: 0.0
+		lineageTag: 500aeb87-2874-4860-8eb0-d014190ec7f3
+
+	measure 'Late Arrival Flights' = CALCULATE([Total Flights], 'fact_flight'[IsArrOTPEligible] = TRUE(), 'fact_flight'[ArrDelay] > 0)
+		formatString: #,##0
+		lineageTag: 64e6e0cc-62c4-4b8a-a31c-e0ef1d4c2fc6
+
+	measure 'Exact On-Time Arrival Flights' = CALCULATE([Total Flights], 'fact_flight'[IsArrOTPEligible] = TRUE(), 'fact_flight'[ArrDelay] = 0)
+		formatString: #,##0
+		lineageTag: 0524df7f-b6df-4f94-ae76-e3a0e7238657
+
+	measure 'Early Arrival Flights' = CALCULATE([Total Flights], 'fact_flight'[IsArrOTPEligible] = TRUE(), 'fact_flight'[ArrDelay] < 0)
+		formatString: #,##0
+		lineageTag: f664a69f-af53-4c1a-8689-7fd753ebb3c8
+
+	measure 'AirTime Variance (min)' = [Avg AirTime] - [Avg Scheduled AirTime (Est.)]
+		formatString: #,##0
+		lineageTag: 1dc498f1-43ac-4c0c-b6ef-5bdbcbad6f93
+
+	measure 'Avg Scheduled AirTime (Est.)' = AVERAGEX(FILTER('fact_flight', 'fact_flight'[IsCancelled] = FALSE() && 'fact_flight'[IsDiverted] = FALSE() && NOT ISBLANK('fact_flight'[CRSElapsedTime]) && NOT ISBLANK('fact_flight'[TaxiOut]) && NOT ISBLANK('fact_flight'[TaxiIn]) && ('fact_flight'[CRSElapsedTime] - 'fact_flight'[TaxiOut] - 'fact_flight'[TaxiIn]) > 0), 'fact_flight'[CRSElapsedTime] - 'fact_flight'[TaxiOut] - 'fact_flight'[TaxiIn])
+		formatString: #,##0
+		lineageTag: 74e9bfc9-949f-4691-a72d-99464fc46a84
+
+	measure 'Avg Actual Elapsed Time (min)' = CALCULATE(AVERAGE('fact_flight'[ActualElapsedTime]), 'fact_flight'[IsCancelled] = FALSE(), 'fact_flight'[IsDiverted] = FALSE())
+		formatString: #,##0
+		lineageTag: 2a70b189-b94c-4eeb-a626-3e881cdc88ca
+
+	measure 'Avg Scheduled Elapsed Time (min)' = CALCULATE(AVERAGE('fact_flight'[CRSElapsedTime]), 'fact_flight'[IsCancelled] = FALSE(), 'fact_flight'[IsDiverted] = FALSE())
+		formatString: #,##0
+		lineageTag: 1baf5dfc-708f-4911-aaff-24a41e95610d
+
+	measure Measure = COUNTROWS('fact_flight')
+		formatString: #,##0
+		lineageTag: a4767198-43a6-4baf-8365-eb878150b13a
+
+	measure 'Weather Delay Minutes' = CALCULATE([Total Delay Cause Minutes], 'dim_delay_cause'[CauseName] = "Weather")
+		formatString: #,##0
+		lineageTag: 94362251-a3af-47fd-935f-914ff4c77865
+
+	measure 'Disrupted Flights' = [Cancelled Flights] + [Diverted Flights]
+		formatString: #,##0
+		lineageTag: 655eeab0-e191-4809-b736-bbfc5ea75cea
+
+	measure 'Avg Delay Mins per Affected Flight' = DIVIDE([Total Delay Cause Minutes], DISTINCTCOUNT('fact_delay_cause'[FlightKey]))
+		formatString: #,##0
+		lineageTag: 0639e0a8-c590-475e-a759-79ab0092e6a3
+
+	measure 'NAS Delay Minutes' = CALCULATE([Total Delay Cause Minutes], 'dim_delay_cause'[CauseName] = "NAS")
+		formatString: #,##0
+		lineageTag: 180c8d70-c0cb-468a-8157-e49ad476db4c
+
+	measure 'Primary Cause Share (%)' = DIVIDE([Primary Cause Flights], CALCULATE([Primary Cause Flights], REMOVEFILTERS('dim_delay_cause')))
+		formatString: #,##0
+		lineageTag: 7ac05473-fd2b-4f29-bfa0-3715d3e0b320
+
+	measure 'Primary Cause Flights' = CALCULATE(DISTINCTCOUNT('fact_delay_cause'[FlightKey]), 'fact_delay_cause'[IsPrimaryCause] = TRUE())
+		formatString: #,##0
+		lineageTag: bf510aa1-f093-42f0-9bef-c32a479f865a
+
+	measure 'Airlines In Group' = CONCATENATEX(VALUES('dim_airline'[AirlineCode]), 'dim_airline'[AirlineCode], ", ")
+		formatString: #,##0
+		lineageTag: 1cf63499-41e1-4d11-9d67-51de0504a77b
+
+	measure 'OTP Bar Label' = VAR label = IF(HASONEVALUE('dim_airline'[AirlineCode]), SELECTEDVALUE('dim_airline'[AirlineCode]), "Others") RETURN label & " (" & FORMAT([Arrival OTP (%)], "0.0%") & ")"
+		formatString: #,##0
+		lineageTag: 33f9c218-a8e3-44c2-8e4e-03a03c3f0f98
+
+	measure 'Total Origin States' = CALCULATE(DISTINCTCOUNT('dim_origin_airport'[OriginStateCode]), CROSSFILTER('fact_flight'[OriginAirportKey], 'dim_origin_airport'[OriginAirportKey], Both))
+		formatString: #,##0
+		lineageTag: 50118943-bcae-4026-b685-bd3b25c97b4f
+
+	measure 'Total Origin Airports' = DISTINCTCOUNT('fact_flight'[OriginAirportKey])
+		formatString: #,##0
+		lineageTag: f0db98f9-092f-4fd0-a5c4-a89b89b6f4a2
+
+	measure 'Delay Bucket Share (%)' = DIVIDE([Eligible Arr OTP Flights], CALCULATE([Eligible Arr OTP Flights], ALLSELECTED('dim_delay_bucket'[BucketName])))
+		formatString: 0.00%
+		lineageTag: 9c4f21a1-5b88-4e20-b63a-7a3e0d921101
+
+	measure 'Median ArrDelayMinutes' = CALCULATE(MEDIAN('fact_flight'[ArrDelayMinutes]), 'fact_flight'[IsArrOTPEligible] = TRUE())
+		formatString: 0.0
+		lineageTag: 9c4f21a1-5b88-4e20-b63a-7a3e0d921102
+
+	column FlightKey
+		dataType: int64
+		formatString: 0
+		lineageTag: d2a65eed-d2cf-41d5-81d1-837f76f71c6f
+		summarizeBy: count
+		sourceColumn: FlightKey
+
+		annotation SummarizationSetBy = Automatic
+
+	column DateKey
+		dataType: int64
+		formatString: 0
+		lineageTag: 5cabd3ac-2b51-40f9-a287-741e6cd18a27
+		summarizeBy: none
+		sourceColumn: DateKey
+
+		annotation SummarizationSetBy = Automatic
+
+	column AirlineKey
+		dataType: int64
+		formatString: 0
+		lineageTag: 48faa26d-1f50-4c4e-8ea0-5c01438ce1ac
+		summarizeBy: none
+		sourceColumn: AirlineKey
+
+		annotation SummarizationSetBy = Automatic
+
+	column OriginAirportKey
+		dataType: int64
+		formatString: 0
+		lineageTag: 669a64e4-6d6c-4b82-92f7-aac2d92c8768
+		summarizeBy: none
+		sourceColumn: OriginAirportKey
+
+		annotation SummarizationSetBy = Automatic
+
+	column DestAirportKey
+		dataType: int64
+		formatString: 0
+		lineageTag: 19067c12-e070-4f2f-aedf-977f3b287a12
+		summarizeBy: none
+		sourceColumn: DestAirportKey
+
+		annotation SummarizationSetBy = Automatic
+
+	column DepTimeKey
+		dataType: int64
+		formatString: 0
+		lineageTag: fc64ee7c-1a6b-49b8-a665-bf76da6864d9
+		summarizeBy: none
+		sourceColumn: DepTimeKey
+
+		annotation SummarizationSetBy = Automatic
+
+	column CancellationKey
+		dataType: string
+		lineageTag: 1b67eebe-2bc2-4ac4-825d-d0fc4daedf66
+		summarizeBy: none
+		sourceColumn: CancellationKey
+
+		annotation SummarizationSetBy = Automatic
+
+	column DelayBucketKey
+		dataType: int64
+		formatString: 0
+		lineageTag: 30b6570f-63ef-4229-9a9b-d46c9e9655b5
+		summarizeBy: none
+		sourceColumn: DelayBucketKey
+
+		annotation SummarizationSetBy = Automatic
+
+	column DistanceGroupKey
+		dataType: int64
+		formatString: 0
+		lineageTag: ea4567dc-1e7c-4118-92f5-17aa162068c6
+		summarizeBy: none
+		sourceColumn: DistanceGroupKey
+
+		annotation SummarizationSetBy = Automatic
+
+	column FlightNumber
+		dataType: int64
+		formatString: 0
+		lineageTag: 0894a7f0-06be-4b5d-956c-767ea25b8676
+		summarizeBy: sum
+		sourceColumn: FlightNumber
+
+		annotation SummarizationSetBy = Automatic
+
+	column ScheduledDepDateTime
+		dataType: dateTime
+		formatString: General Date
+		lineageTag: 09c893d3-3aae-4d36-844a-2f9faf4c39bc
+		summarizeBy: none
+		sourceColumn: ScheduledDepDateTime
+
+		variation Variation
+			isDefault
+			relationship: 2c951fd7-d897-4bf3-9f77-ec0db76e41a3
+			defaultHierarchy: LocalDateTable_56f6a6f4-d8de-4549-a5e6-a99f9e3e2eae.'Date Hierarchy'
+
+		annotation SummarizationSetBy = Automatic
+
+	column ActualDepDateTime
+		dataType: dateTime
+		formatString: General Date
+		lineageTag: 3f7c67fb-e635-44c1-894e-c169e909277e
+		summarizeBy: none
+		sourceColumn: ActualDepDateTime
+
+		variation Variation
+			isDefault
+			relationship: 91d55726-9a48-486e-9746-033ce730b629
+			defaultHierarchy: LocalDateTable_c69ca907-d193-483a-9875-71376e3ff94a.'Date Hierarchy'
+
+		annotation SummarizationSetBy = Automatic
+
+	column DepDelay
+		dataType: int64
+		formatString: 0
+		lineageTag: 087ff8f2-9cf0-4bc3-83f3-12fa4d10f7c5
+		summarizeBy: sum
+		sourceColumn: DepDelay
+
+		annotation SummarizationSetBy = Automatic
+
+	column DepDelayMinutes
+		dataType: int64
+		formatString: 0
+		lineageTag: b7ae732d-eeb1-4b76-9105-41840ee425dc
+		summarizeBy: sum
+		sourceColumn: DepDelayMinutes
+
+		annotation SummarizationSetBy = Automatic
+
+	column DepDel15
+		dataType: boolean
+		formatString: """TRUE"";""TRUE"";""FALSE"""
+		lineageTag: a4641c21-c6ac-4909-bd17-ccc0e7550fa5
+		summarizeBy: none
+		sourceColumn: DepDel15
+
+		annotation SummarizationSetBy = Automatic
+
+	column TaxiOut
+		dataType: int64
+		formatString: 0
+		lineageTag: 1e4ed1c9-00a8-4888-a743-56a0e7449fd9
+		summarizeBy: sum
+		sourceColumn: TaxiOut
+
+		annotation SummarizationSetBy = Automatic
+
+	column TaxiIn
+		dataType: int64
+		formatString: 0
+		lineageTag: d95d290c-7c29-4157-97ba-9ba26ca56796
+		summarizeBy: sum
+		sourceColumn: TaxiIn
+
+		annotation SummarizationSetBy = Automatic
+
+	column ArrDelay
+		dataType: int64
+		formatString: 0
+		lineageTag: 4f9dd0e3-93d3-4b72-b223-0a696b0c06f2
+		summarizeBy: sum
+		sourceColumn: ArrDelay
+
+		annotation SummarizationSetBy = Automatic
+
+	column ArrDelayMinutes
+		dataType: int64
+		formatString: 0
+		lineageTag: 53aadff1-0f22-40b6-a281-2d06158adb98
+		summarizeBy: sum
+		sourceColumn: ArrDelayMinutes
+
+		annotation SummarizationSetBy = Automatic
+
+	column ArrDel15
+		dataType: boolean
+		formatString: """TRUE"";""TRUE"";""FALSE"""
+		lineageTag: 3a4007a2-999c-43f3-8bd4-d3ae1a834a3e
+		summarizeBy: none
+		sourceColumn: ArrDel15
+
+		annotation SummarizationSetBy = Automatic
+
+	column CRSElapsedTime
+		dataType: int64
+		formatString: 0
+		lineageTag: d86028bd-882e-43c2-8689-61bb4c74971b
+		summarizeBy: sum
+		sourceColumn: CRSElapsedTime
+
+		annotation SummarizationSetBy = Automatic
+
+	column ActualElapsedTime
+		dataType: int64
+		formatString: 0
+		lineageTag: b851e6d9-4517-43ff-a07c-ed72733c2f52
+		summarizeBy: sum
+		sourceColumn: ActualElapsedTime
+
+		annotation SummarizationSetBy = Automatic
+
+	column AirTime
+		dataType: int64
+		formatString: 0
+		lineageTag: 479e8e66-d50e-4775-b197-f8c98caba675
+		summarizeBy: sum
+		sourceColumn: AirTime
+
+		annotation SummarizationSetBy = Automatic
+
+	column Distance
+		dataType: int64
+		formatString: 0
+		lineageTag: 08ec5c48-defe-4a51-8282-db4957440071
+		summarizeBy: sum
+		sourceColumn: Distance
+
+		annotation SummarizationSetBy = Automatic
+
+	column IsCancelled
+		dataType: boolean
+		formatString: """TRUE"";""TRUE"";""FALSE"""
+		lineageTag: 2bf6319a-6867-4b97-bcbe-3d6ca078e3e5
+		summarizeBy: none
+		sourceColumn: IsCancelled
+
+		annotation SummarizationSetBy = Automatic
+
+	column IsDiverted
+		dataType: boolean
+		formatString: """TRUE"";""TRUE"";""FALSE"""
+		lineageTag: 86601ab3-94c5-4751-b5b3-96e05b3f3d5c
+		summarizeBy: none
+		sourceColumn: IsDiverted
+
+		annotation SummarizationSetBy = Automatic
+
+	column IsDepOTPEligible
+		dataType: boolean
+		formatString: """TRUE"";""TRUE"";""FALSE"""
+		lineageTag: 081cb619-4917-4055-ad87-b11dce1de54d
+		summarizeBy: none
+		sourceColumn: IsDepOTPEligible
+
+		annotation SummarizationSetBy = Automatic
+
+	column IsArrOTPEligible
+		dataType: boolean
+		formatString: """TRUE"";""TRUE"";""FALSE"""
+		lineageTag: 4f9e616d-5bc3-4903-8423-e767d6ff25aa
+		summarizeBy: none
+		sourceColumn: IsArrOTPEligible
+
+		annotation SummarizationSetBy = Automatic
+
+	column DQIssueCount
+		dataType: int64
+		formatString: 0
+		lineageTag: 4ca71e04-1056-44a2-8cd4-92e096163fe9
+		summarizeBy: sum
+		sourceColumn: DQIssueCount
+
+		annotation SummarizationSetBy = Automatic
+
+	column SourceMonth
+		dataType: string
+		lineageTag: 988149aa-6ed8-4eb3-a17a-652bd7f28f25
+		summarizeBy: none
+		sourceColumn: SourceMonth
+
+		annotation SummarizationSetBy = Automatic
+
+	column OriginTrafficGroup = VAR c = 'fact_flight'[OriginHourlyFlightCount] RETURN SWITCH(TRUE(), c <= 10, "1-10", c <= 20, "11-20", c <= 30, "21-30", c <= 40, "31-40", c <= 50, "41-50", c <= 60, "51-60", c <= 70, "61-70", c <= 80, "71-80", "81+")
+		dataType: string
+		lineageTag: 8b38fdfd-3c42-4088-8a2f-fec6c726f4fa
+		summarizeBy: none
+
+	column OriginTrafficBin = VAR c = 'fact_flight'[OriginHourlyFlightCount] RETURN SWITCH(TRUE(), c <= 10, 5, c <= 20, 15, c <= 30, 25, c <= 40, 35, c <= 50, 45, c <= 60, 55, c <= 70, 65, c <= 80, 75, 85)
+		dataType: int64
+		lineageTag: 046faf4f-93a1-48d0-8407-d612bec1b7fc
+		summarizeBy: none
+
+	column OriginHourlyFlightCount = VAR curAir = 'fact_flight'[OriginAirportKey] VAR curDate = 'fact_flight'[DateKey] VAR curHr = 'fact_flight'[DepTimeKey] RETURN CALCULATE(COUNTROWS('fact_flight'), REMOVEFILTERS('fact_flight'), 'fact_flight'[OriginAirportKey] = curAir, 'fact_flight'[DateKey] = curDate, 'fact_flight'[DepTimeKey] = curHr, 'fact_flight'[IsCancelled] = FALSE())
+		dataType: int64
+		lineageTag: ff5baa89-79ff-400f-bd62-f6afaaa55856
+		summarizeBy: none
+
+	column DestHourlyFlightCount = VAR curAir = 'fact_flight'[DestAirportKey] VAR curDate = 'fact_flight'[DateKey] VAR curHr = 'fact_flight'[DepTimeKey] RETURN CALCULATE(COUNTROWS('fact_flight'), REMOVEFILTERS('fact_flight'), 'fact_flight'[DestAirportKey] = curAir, 'fact_flight'[DateKey] = curDate, 'fact_flight'[DepTimeKey] = curHr, 'fact_flight'[IsCancelled] = FALSE(), 'fact_flight'[IsDiverted] = FALSE())
+		dataType: int64
+		lineageTag: c21275fc-0d60-48e2-bea3-ff2d9bee3597
+		summarizeBy: none
+
+	column DestTrafficGroup = VAR c = 'fact_flight'[DestHourlyFlightCount] RETURN SWITCH(TRUE(), c <= 10, "1-10", c <= 20, "11-20", c <= 30, "21-30", c <= 40, "31-40", c <= 50, "41-50", c <= 60, "51-60", c <= 70, "61-70", c <= 80, "71-80", "81+")
+		dataType: string
+		lineageTag: ff3dd4cb-3923-4d42-ae24-b138c25ae974
+		summarizeBy: none
+
+	column DestTrafficBin = VAR c = 'fact_flight'[DestHourlyFlightCount] RETURN SWITCH(TRUE(), c <= 10, 5, c <= 20, 15, c <= 30, 25, c <= 40, 35, c <= 50, 45, c <= 60, 55, c <= 70, 65, c <= 80, 75, 85)
+		dataType: int64
+		lineageTag: 19ccd938-6861-4d82-a433-82bd262826aa
+		summarizeBy: none
+
+	column WeatherCondition = VAR curDate = 'fact_flight'[DateKey] VAR curAir = 'fact_flight'[OriginAirportKey] VAR wMins = CALCULATE(SUM('fact_delay_cause'[DelayMinutes]), REMOVEFILTERS('fact_flight'), 'fact_delay_cause'[DateKey] = curDate, 'fact_delay_cause'[OriginAirportKey] = curAir, 'dim_delay_cause'[CauseName] = "Weather") RETURN SWITCH(TRUE(), ISBLANK(wMins) || wMins = 0, "1. Thời tiết tốt (Normal)", wMins <= 120, "2. Thời tiết xấu nhẹ (Moderate)", "3. Thời tiết xấu nặng / Bão (Severe)")
+		dataType: string
+		lineageTag: 13488bbc-c48e-415a-be46-45285ecad57c
+		summarizeBy: none
+
+	column RouteDirected = RELATED('dim_origin_airport'[OriginCode]) & " → " & RELATED('dim_dest_airport'[DestCode])
+		dataType: string
+		lineageTag: 0d8ba0e1-0be9-4d26-a42f-c295c3b84995
+		summarizeBy: none
+
+	partition fact_flight = m
+		mode: import
+		source =
+				let
+				  Source = Sql.Database("localhost", "FlightDWH"),
+				  #"Navigation 1" = Source{[Schema = "mart_perf", Item = "fact_flight"]}[Data]
+				in
+				  #"Navigation 1"
+
+	changedProperty = Name
+
+	annotation PBI_ResultType = Table
+

@@ -210,11 +210,21 @@ def build_desktop_app() -> Path:
                 arcname = Path("AutoPBI_Studio_App") / p.relative_to(stage_app_dir)
                 zf.write(p, arcname.as_posix())
 
-    # Update dist/AutoPBI_Studio_App folder if not currently locked by a running instance
+    # Update dist/AutoPBI_Studio_App in-place: ONLY replace binaries/docs, NEVER delete user folders (config, inputs, output_pbi, saved_dashboards, data_warehouse, reports, custom_visuals)
+    USER_PRESERVE_DIRS = {"config", "inputs", "output_pbi", "saved_dashboards", "data_warehouse", "reports", "custom_visuals"}
     try:
-        if APP_OUT_DIR.exists():
-            shutil.rmtree(APP_OUT_DIR)
-        shutil.copytree(stage_app_dir, APP_OUT_DIR)
+        APP_OUT_DIR.mkdir(parents=True, exist_ok=True)
+        for item in stage_app_dir.iterdir():
+            if item.name in USER_PRESERVE_DIRS:
+                (APP_OUT_DIR / item.name).mkdir(parents=True, exist_ok=True)
+                continue
+            target = APP_OUT_DIR / item.name
+            if item.is_dir():
+                if target.exists():
+                    shutil.rmtree(target)
+                shutil.copytree(item, target)
+            else:
+                shutil.copy2(item, target)
     except OSError:
         print(f"[Note] {APP_OUT_DIR} dang mo boi tien trinh khac -> da cap nhat file ZIP moi nhat tai {APP_ZIP_PATH}")
 

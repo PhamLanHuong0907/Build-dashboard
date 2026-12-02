@@ -1,0 +1,81 @@
+table dim_dest_airport
+	lineageTag: 0ab72565-123c-4a04-8d12-bf139c4d9fcf
+
+	column DestAirportKey
+		dataType: int64
+		formatString: 0
+		lineageTag: 9a5d583c-fa7a-43c2-a1f7-94649548e73e
+		summarizeBy: none
+		sourceColumn: DestAirportKey
+
+		annotation SummarizationSetBy = Automatic
+
+	column DestCode
+		dataType: string
+		lineageTag: e8975f6c-179b-43e5-9a55-2cf9cc03188c
+		summarizeBy: none
+		sourceColumn: DestCode
+
+		annotation SummarizationSetBy = Automatic
+
+	column DestCity
+		dataType: string
+		lineageTag: 0da4b695-d9d0-4429-996a-f4dd7335ba43
+		summarizeBy: none
+		sourceColumn: DestCity
+
+		annotation SummarizationSetBy = Automatic
+
+	column DestCityState
+		dataType: string
+		lineageTag: 6a320ce7-85cb-4a7b-aace-fe909df65060
+		summarizeBy: none
+		sourceColumn: DestCityState
+
+		annotation SummarizationSetBy = Automatic
+
+	column DestStateCode
+		dataType: string
+		lineageTag: dfc3f38e-8e8b-4e7b-b676-be85b97498e5
+		summarizeBy: none
+		sourceColumn: DestStateCode
+
+		annotation SummarizationSetBy = Automatic
+
+	column DestState
+		dataType: string
+		lineageTag: 4ed57f4a-1e93-4eed-a5b0-a0691e292868
+		summarizeBy: none
+		sourceColumn: DestState
+
+		annotation SummarizationSetBy = Automatic
+
+	column DestRegion
+		dataType: string
+		lineageTag: 8f54da6e-9ce1-4324-a5b1-67332582bcfe
+		summarizeBy: none
+		sourceColumn: DestRegion
+
+		annotation SummarizationSetBy = Automatic
+
+	column DestCountry
+		dataType: string
+		lineageTag: dd30ca69-744a-4ef0-9f63-a181ccbd12f1
+		summarizeBy: none
+		sourceColumn: DestCountry
+
+		annotation SummarizationSetBy = Automatic
+
+	partition dim_dest_airport = m
+		mode: import
+		source =
+				let
+				  Source = Sql.Database("localhost", "FlightDWH"),
+				  #"Navigation 1" = Source{[Schema = "mart_perf", Item = "dim_dest_airport"]}[Data]
+				in
+				  #"Navigation 1"
+
+	changedProperty = Name
+
+	annotation PBI_ResultType = Table
+

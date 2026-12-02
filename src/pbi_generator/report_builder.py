@@ -389,7 +389,12 @@ class ReportBuilder:
 
         # Determine effective Power BI visualType (Built-in vs Native AppSource vs Fallback)
         is_custom_source = cat_meta["source"] in ("appsource_microsoft", "appsource_custom", "imported_pbiviz")
-        use_appsource_native = bool(vis_spec.get("use_appsource_native", cat_meta["source"] == "imported_pbiviz"))
+        # CalendarHeatmapAppSource is a synthetic catalog alias (not a real AppSource GUID); always compile to native Matrix Heatmap
+        use_appsource_native = (
+            False
+            if requested_vtype == "CalendarHeatmapAppSource"
+            else bool(vis_spec.get("use_appsource_native", cat_meta["source"] == "imported_pbiviz"))
+        )
         if is_custom_source and not use_appsource_native:
             effective_vtype = cat_meta.get("fallback_builtin") or "clusteredBarChart"
         else:
@@ -482,6 +487,7 @@ class ReportBuilder:
 
         first_cat_item = None
         first_val_item = None
+        first_val_qref = None
         primary_qrefs: Set[str] = set()
 
         for role_key, field_items in wells.items():
@@ -511,6 +517,7 @@ class ReportBuilder:
                     first_cat_item = item
                 if is_m and first_val_item is None and role_key in ("Y", "Values", "Data", "Analyze", "Indicator"):
                     first_val_item = item
+                    first_val_qref = q_ref
 
             if proj_items:
                 projections[role_key] = proj_items
@@ -567,6 +574,88 @@ class ReportBuilder:
                 ]
             except (TypeError, ValueError):
                 pass
+
+        # Trend Line (Linear Regression / Correlation Line) for Scatter, Line, Area, Bar/Column charts
+        trend_supported = effective_vtype in (
+            "scatterChart",
+            "lineChart",
+            "areaChart",
+            "clusteredColumnChart",
+            "clusteredBarChart",
+            "lineClusteredColumnComboChart",
+            "lineStackedColumnComboChart",
+        )
+        want_trend = fmt.get("trend_line_show") is True or (
+            effective_vtype == "scatterChart" and fmt.get("trend_line_show") is not False
+        )
+        if trend_supported and want_trend:
+            combine_series = not bool(fmt.get("trend_line_per_series", False))
+            objects["trend"] = [
+                {
+                    "properties": {
+                        "show": _lit_bool(True),
+                        "displayName": _lit_str("Trend line"),
+                        "lineColor": _lit_color(fmt.get("trend_line_color") or "#DC2626"),
+                        "transparency": _lit_num(0),
+                        "style": _lit_str(fmt.get("trend_line_style") or "solid"),
+                        "combineSeries": _lit_bool(combine_series),
+                    },
+                    "selector": {"id": "trend_line_1"},
+                }
+            ]
+
+        # Matrix Heatmap: attach Power BI native FillRule background color gradient on Matrix / Calendar Heatmap / Table Heatmap visuals
+        title_low = str(vis_spec.get("title", "")).lower()
+        is_heatmap_alias = requested_vtype in ("CalendarHeatmapAppSource", "TableHeatMap1443716069308")
+        is_2d_pivot = (
+            effective_vtype == "matrix"
+            and bool(projections.get("Rows"))
+            and bool(projections.get("Columns"))
+            and len(projections.get("Values", [])) == 1
+        )
+        want_heatmap = (
+            is_heatmap_alias
+            or fmt.get("is_heatmap") is True
+            or (
+                fmt.get("is_heatmap") is not False
+                and (
+                    is_2d_pivot
+                    or any(kw in title_low for kw in ("heatmap", "density", "seasonality", "mật độ", "nhiệt"))
+                )
+            )
+        )
+        if effective_vtype == "matrix" and want_heatmap and first_val_item:
+            hm_m = first_val_item.get("measure")
+            hm_t = self.measure_owner.get(hm_m, first_val_item.get("table") or self.fact_table)
+            if hm_m:
+                hm_qref = first_val_qref or f"{hm_t}.{hm_m}"
+                objects["values"] = [
+                    {
+                        "properties": {
+                            "backColor": {
+                                "solid": {
+                                    "color": {
+                                        "expr": {
+                                            "FillRule": {
+                                                "Input": {"Measure": {"Expression": {"SourceRef": {"Entity": hm_t}}, "Property": hm_m}},
+                                                "FillRule": {
+                                                    "linearGradient2": {
+                                                        "min": {"color": {"Literal": {"Value": "'#EFF6FF'"}}},
+                                                        "max": {"color": {"Literal": {"Value": "'#3B82F6'"}}},
+                                                    }
+                                                },
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        },
+                        "selector": {
+                            "data": [{"dataViewWildcard": {"matchingOption": 1}}],
+                            "metadata": hm_qref,
+                        },
+                    }
+                ]
 
         # Python / R Script Visual Source Code
         if effective_vtype == "pythonVisual":
@@ -750,9 +839,25 @@ class ReportBuilder:
                     vcs.append(self._build_kpi_card_visual(k_spec, k_x, 128, k_w, 76, z_counter))
                     z_counter += 100
 
-            # 4. Main & Diagnostic Visuals
+            # 4. Main & Diagnostic Visuals (enforce unique container names per page so Power BI never drops duplicates)
+            seen_vc_names: Set[str] = set()
             for v_spec in dash.get("visuals", []):
-                vcs.append(self._build_chart_visual(v_spec, z_counter))
+                vc_built = self._build_chart_visual(v_spec, z_counter)
+                try:
+                    vcfg = json.loads(vc_built["config"])
+                    orig_name = vcfg.get("name") or f"Visual_{z_counter}"
+                    uniq_name = orig_name
+                    suf = 2
+                    while uniq_name in seen_vc_names:
+                        uniq_name = f"{orig_name}_{suf}"
+                        suf += 1
+                    seen_vc_names.add(uniq_name)
+                    if uniq_name != orig_name:
+                        vcfg["name"] = uniq_name
+                        vc_built["config"] = json.dumps(vcfg, ensure_ascii=False)
+                except Exception:
+                    pass
+                vcs.append(vc_built)
                 z_counter += 100
 
             sections.append({
@@ -801,3 +906,127 @@ class ReportBuilder:
         if self.public_custom_visuals:
             report_obj["publicCustomVisuals"] = sorted(self.public_custom_visuals)
         return report_obj
+
+
+def merge_with_existing_report(new_report: Dict[str, Any], existing_report_path: Any) -> Dict[str, Any]:
+    """
+    Non-destructively merge a newly generated report.json with an existing report.json edited in Power BI Desktop:
+    - Keeps extra pages added manually in Power BI Desktop (e.g. Report Page Tooltips like TT_Daily_OTP).
+    - Keeps extra visuals added manually in Power BI Desktop on existing pages.
+    - Preserves Power BI Desktop manual formatting tweaks (`objects` like custom bar colors / y2Axis range,
+      and `vcObjects` like Report Page Tooltip bindings `tooltip`) on matching visuals when visualType matches.
+    - Unions `publicCustomVisuals` and `resourcePackages`.
+    """
+    from pathlib import Path
+
+    p = Path(existing_report_path)
+    if not p.is_file():
+        return new_report
+    try:
+        old_report = json.loads(p.read_text(encoding="utf-8-sig"))
+    except Exception:
+        return new_report
+    if not isinstance(old_report, dict) or not old_report.get("sections"):
+        return new_report
+
+    old_sections = old_report.get("sections") or []
+    old_by_name = {s.get("name"): s for s in old_sections if s.get("name")}
+    old_by_disp = {(s.get("displayName") or "").strip().lower(): s for s in old_sections if s.get("displayName")}
+    matched_old_names: Set[str] = set()
+
+    for new_sec in new_report.get("sections", []):
+        old_sec = old_by_name.get(new_sec.get("name")) or old_by_disp.get((new_sec.get("displayName") or "").strip().lower())
+        if not old_sec:
+            continue
+        if old_sec.get("name"):
+            matched_old_names.add(old_sec["name"])
+
+        # Preserve manual page-level filters if Web left filters empty
+        if new_sec.get("filters") in (None, "", "[]") and old_sec.get("filters") not in (None, "", "[]"):
+            new_sec["filters"] = old_sec["filters"]
+
+        # Map new visual containers by their stable config.name
+        new_vcs = new_sec.get("visualContainers") or []
+        new_vc_map: Dict[str, Tuple[int, Dict[str, Any]]] = {}
+        for idx, vc in enumerate(new_vcs):
+            try:
+                cfg = json.loads(vc.get("config") or "{}")
+                vname = cfg.get("name")
+                if vname:
+                    new_vc_map[vname] = (idx, cfg)
+            except Exception:
+                continue
+
+        extra_old_vcs: List[Dict[str, Any]] = []
+        for old_vc in old_sec.get("visualContainers") or []:
+            try:
+                old_cfg = json.loads(old_vc.get("config") or "{}")
+            except Exception:
+                continue
+            vname = old_cfg.get("name")
+            if not vname or vname not in new_vc_map:
+                # Manually added visual in Power BI Desktop -> keep verbatim!
+                extra_old_vcs.append(old_vc)
+                continue
+
+            # Matching visual -> deep-merge Power BI Desktop manual formatting properties not overridden by Web
+            n_idx, new_cfg = new_vc_map[vname]
+            old_sv = old_cfg.get("singleVisual") or {}
+            new_sv = new_cfg.get("singleVisual") or {}
+            if old_sv.get("visualType") and old_sv.get("visualType") == new_sv.get("visualType"):
+                def _deep_merge_obj_map(old_map: Dict[str, Any], new_map: Dict[str, Any]) -> None:
+                    for mk, mv in old_map.items():
+                        if mk not in new_map:
+                            new_map[mk] = mv
+                            continue
+                        if isinstance(mv, list) and isinstance(new_map[mk], list):
+                            # Index new entries by selector JSON for clean property-level merge
+                            new_by_sel = {}
+                            for ni, ne in enumerate(new_map[mk]):
+                                sel_k = json.dumps(ne.get("selector", None), sort_keys=True)
+                                new_by_sel[sel_k] = ni
+                            for oe in mv:
+                                sel_k = json.dumps(oe.get("selector", None), sort_keys=True)
+                                if sel_k not in new_by_sel:
+                                    new_map[mk].append(oe)
+                                else:
+                                    ne = new_map[mk][new_by_sel[sel_k]]
+                                    o_props = oe.get("properties") or {}
+                                    n_props = ne.setdefault("properties", {})
+                                    for pk, pv in o_props.items():
+                                        if pk not in n_props:
+                                            n_props[pk] = pv
+
+                _deep_merge_obj_map(old_sv.get("objects") or {}, new_sv.setdefault("objects", {}))
+                _deep_merge_obj_map(old_sv.get("vcObjects") or {}, new_sv.setdefault("vcObjects", {}))
+                new_vcs[n_idx]["config"] = json.dumps(new_cfg, ensure_ascii=False)
+
+        if extra_old_vcs:
+            new_vcs.extend(extra_old_vcs)
+
+    # Append extra pages manually created in Power BI Desktop (e.g. Report Page Tooltips)
+    next_ord = len(new_report.get("sections", []))
+    for old_sec in old_sections:
+        if old_sec.get("name") in matched_old_names:
+            continue
+        cloned = dict(old_sec)
+        cloned["ordinal"] = next_ord
+        next_ord += 1
+        new_report["sections"].append(cloned)
+
+    # Union publicCustomVisuals
+    old_pcv = old_report.get("publicCustomVisuals") or []
+    new_pcv = new_report.get("publicCustomVisuals") or []
+    merged_pcv = sorted(set(old_pcv) | set(new_pcv))
+    if merged_pcv:
+        new_report["publicCustomVisuals"] = merged_pcv
+
+    # Preserve extra resourcePackages (e.g. user-imported themes or images)
+    new_rp_names = {(rp.get("resourcePackage") or {}).get("name") for rp in new_report.get("resourcePackages", [])}
+    for old_rp in old_report.get("resourcePackages") or []:
+        rname = (old_rp.get("resourcePackage") or {}).get("name")
+        if rname and rname not in new_rp_names:
+            new_report.setdefault("resourcePackages", []).append(old_rp)
+            new_rp_names.add(rname)
+
+    return new_report

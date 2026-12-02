@@ -20,10 +20,15 @@ import sys
 import threading
 import webbrowser
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 from flask import Flask, jsonify, render_template_string, request
 
 from src.parser.spec_parser import SpecParser
+from src.parser.pbip_importer import (
+    compile_blueprint_from_existing_pbip,
+    inspect_existing_pbip,
+    package_from_existing_pbip,
+)
 from src.pbi_generator.pbip_packager import generate_pbi_artifacts
 from src.pbi_generator.exporter import export_standalone_dashboard, inspect_dashboard_export_status
 from src.pbi_generator.visual_catalog import get_full_visual_catalog, inspect_pbiviz_package
@@ -377,33 +382,70 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     <div class="tab" onclick="switchTab('tab-dax')">3. Quản Lý DAX Measures (<span id="dax-count">0</span>)</div>
     <div class="tab" onclick="switchTab('tab-req')">4. Tài Liệu Requirement.md</div>
     <div class="tab" onclick="switchTab('tab-audit')">5. Kiểm Toán Dữ Liệu & KPI</div>
+    <div class="tab" onclick="switchTab('tab-schema')">6. DIM &amp; Schema (<span id="schema-count">0</span>)</div>
   </div>
 
   <div class="container">
-    <!-- UNIVERSAL CSV + REQUIREMENT.MD AUTO-PIPELINE LAUNCHER -->
+    <!-- UNIVERSAL CSV / EXISTING PBIP + REQUIREMENT.MD AUTO-PIPELINE LAUNCHER -->
     <div class="panel" style="border-color:#3b82f6;background:#0f172a;">
       <div class="panel-header">
-        <h2>⚡ Nạp File CSV & Requirement.md Bất Kỳ – Chạy Tự Động Toàn Trình (Clean → ETL → Star Schema → DAX → Power BI)</h2>
-        <span style="font-size:11px;color:#93c5fd;">Hỗ trợ mọi file CSV & đặc tả Requirement.md theo chuẩn HUONG_DAN_REQUIREMENT.md</span>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+          <button class="btn-sm" id="btn-mode-csv" onclick="switchInputMode('csv')" style="background:#2563eb;">⚡ 1. Nạp CSV + Requirement.md (ETL A–Z)</button>
+          <button class="btn-secondary btn-sm" id="btn-mode-pbip" onclick="switchInputMode('pbip')">📥 2. Nạp Power BI Có Sẵn (.pbip) + Requirement.md (Bỏ Qua ETL)</button>
+        </div>
+        <span style="font-size:11px;color:#93c5fd;">Hỗ trợ cả CSV thô lẫn file Power BI (.pbip) đã làm sạch &amp; ETL sẵn (TMDL / model.bim)</span>
       </div>
-      <div style="display:grid;grid-template-columns:1fr 1fr 200px 250px;gap:10px;align-items:end;">
-        <div>
-          <label>Đường dẫn File CSV Đầu Vào (hoặc tải file lên)</label>
-          <input type="text" id="pipe-csv-path" value="" placeholder="VD: inputs/sales.csv (hoặc tải file lên ở dưới)" style="margin-bottom:4px;" />
-          <input type="file" id="pipe-csv-file" accept=".csv" onchange="uploadInputFile(this, 'csv')" style="margin-bottom:0;font-size:11px;padding:3px;" />
+
+      <!-- MODE 1: CSV + REQUIREMENT -->
+      <div id="launcher-mode-csv">
+        <div style="display:grid;grid-template-columns:1fr 1fr 200px 250px;gap:10px;align-items:end;">
+          <div>
+            <label>Đường dẫn File CSV Đầu Vào (hoặc tải file lên)</label>
+            <input type="text" id="pipe-csv-path" value="" placeholder="VD: inputs/sales.csv (hoặc tải file lên ở dưới)" style="margin-bottom:4px;" />
+            <input type="file" id="pipe-csv-file" accept=".csv" onchange="uploadInputFile(this, 'csv')" style="margin-bottom:0;font-size:11px;padding:3px;" />
+          </div>
+          <div>
+            <label>Đường dẫn File Đặc Tả Requirement.md (hoặc tải file lên)</label>
+            <input type="text" id="pipe-req-path" value="" placeholder="VD: inputs/Requirement.md (hoặc tải file lên ở dưới)" style="margin-bottom:4px;" />
+            <input type="file" id="pipe-req-file" accept=".md,.txt" onchange="uploadInputFile(this, 'req')" style="margin-bottom:0;font-size:11px;padding:3px;" />
+          </div>
+          <div>
+            <label>Tên Dự Án Power BI</label>
+            <input type="text" id="pipe-proj-name" value="My_Dashboard" style="margin-bottom:0;" />
+          </div>
+          <div>
+            <button class="btn-success" style="width:100%;padding:11px;" onclick="runAutomatedPipeline()">⚡ Chạy Tự Động A–Z (ETL &amp; Sinh PBI)</button>
+          </div>
         </div>
-        <div>
-          <label>Đường dẫn File Đặc Tả Requirement.md (hoặc tải file lên)</label>
-          <input type="text" id="pipe-req-path" value="" placeholder="VD: inputs/Requirement.md (hoặc tải file lên ở dưới)" style="margin-bottom:4px;" />
-          <input type="file" id="pipe-req-file" accept=".md,.txt" onchange="uploadInputFile(this, 'req')" style="margin-bottom:0;font-size:11px;padding:3px;" />
+      </div>
+
+      <!-- MODE 2: EXISTING POWER BI (.PBIP) + REQUIREMENT -->
+      <div id="launcher-mode-pbip" style="display:none;">
+        <div style="font-size:11.5px;color:#cbd5e1;margin-bottom:8px;">
+          💡 Trên Power BI Desktop đã làm sạch &amp; ETL sẵn (VD: <code>FlightDWH_Data_DB</code>), bấm <strong>File → Save as → Power BI project files (*.pbip)</strong>, rồi dán đường dẫn file <code>.pbip</code> vào ô dưới đây. Hệ thống sẽ <strong>giữ nguyên 100% ETL, Quan hệ &amp; Dữ liệu</strong>, chỉ sinh thêm DAX &amp; vẽ Dashboard!
         </div>
-        <div>
-          <label>Tên Dự Án Power BI</label>
-          <input type="text" id="pipe-proj-name" value="My_Dashboard" style="margin-bottom:0;" />
+        <div style="display:grid;grid-template-columns:1.2fr 1fr 180px 240px;gap:10px;align-items:end;">
+          <div>
+            <label>Đường dẫn File .pbip (hoặc thư mục .SemanticModel)</label>
+            <div style="display:flex;gap:6px;">
+              <input type="text" id="pbip-src-path" placeholder="VD: D:\Data\FlightDWH_Data_DB.pbip" style="margin-bottom:0;" />
+              <button class="btn-secondary btn-sm" style="white-space:nowrap;" onclick="inspectExistingPbip()">🔍 Đọc Schema</button>
+            </div>
+          </div>
+          <div>
+            <label>File Đặc Tả Requirement.md (tùy chọn — tải lên hoặc nhập đường dẫn)</label>
+            <input type="text" id="pbip-req-path" placeholder="VD: inputs/Requirement.md (để trống sẽ tạo trang Tổng quan)" style="margin-bottom:4px;" />
+            <input type="file" accept=".md,.txt" onchange="uploadInputFile(this, 'pbip_req')" style="margin-bottom:0;font-size:11px;padding:3px;" />
+          </div>
+          <div>
+            <label>Tên Dự Án Mới</label>
+            <input type="text" id="pbip-proj-name" value="FlightDWH_Dashboard" style="margin-bottom:0;" />
+          </div>
+          <div>
+            <button class="btn-success" style="width:100%;padding:11px;" onclick="runFromExistingPbip()">📥 Sinh Dashboard Từ .pbip</button>
+          </div>
         </div>
-        <div>
-          <button class="btn-success" style="width:100%;padding:11px;" onclick="runAutomatedPipeline()">⚡ Chạy Tự Động A–Z (ETL & Sinh PBI)</button>
-        </div>
+        <div id="pbip-schema-preview" style="margin-top:8px;font-size:11.5px;color:#93c5fd;display:none;background:#020617;padding:8px 10px;border-radius:6px;border:1px solid #334155;"></div>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px;padding-top:10px;border-top:1px dashed #334155;">
         <span style="font-size:12px;color:#93c5fd;font-weight:600;">📄 Mẫu Requirement.md:</span>
@@ -519,7 +561,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
               <th style="width:240px;">Loại Biểu Đồ Power BI</th>
               <th>Tóm Tắt Field Wells (Các Ô Dữ Liệu Đã Gắn)</th>
               <th style="width:170px;">Vị trí (X, Y, W, H)</th>
-              <th style="width:175px;">Thao Tác</th>
+              <th style="width:235px;">Thao Tác</th>
             </tr>
           </thead>
           <tbody id="visuals-tbody"></tbody>
@@ -579,21 +621,36 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       <div class="panel">
         <div class="panel-header">
           <h2>Danh Mục DAX Measures Chuẩn Hóa</h2>
-          <button class="btn-sm" onclick="addDaxMeasure()">+ Thêm DAX Measure</button>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <button class="btn-accent btn-sm" onclick="copyDaxCode()">📋 Copy Toàn Bộ DAX</button>
+            <button class="btn-secondary btn-sm" onclick="copyDaxMarkdown()">📋 Copy Measures &amp; DAX (Markdown)</button>
+            <button class="btn-secondary btn-sm" onclick="downloadDaxFile()">⬇️ Tải file .dax</button>
+            <button class="btn-sm" onclick="addDaxMeasure()">+ Thêm DAX Measure</button>
+            <button class="btn-success btn-sm" onclick="saveDaxMeasures()">💾 Lưu DAX &amp; Measures</button>
+          </div>
         </div>
-        <table>
-          <thead>
-            <tr>
-              <th style="width:190px;">Tên Measure</th>
-              <th style="width:170px;">Thư mục</th>
-              <th>Công thức DAX</th>
-              <th style="width:100px;">Định dạng</th>
-              <th style="width:220px;">Mô tả</th>
-              <th style="width:55px;">Xóa</th>
-            </tr>
-          </thead>
-          <tbody id="dax-tbody"></tbody>
-        </table>
+        <div style="max-height:460px;overflow:auto;">
+          <table>
+            <thead>
+              <tr>
+                <th style="width:190px;">Tên Measure</th>
+                <th style="width:140px;">Bảng / Thư mục</th>
+                <th>Công thức DAX</th>
+                <th style="width:105px;">Định dạng</th>
+                <th style="width:180px;">Mô tả</th>
+                <th style="width:55px;">Xóa</th>
+              </tr>
+            </thead>
+            <tbody id="dax-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="panel">
+        <div class="panel-header">
+          <h2>📄 Xem Trước Khối Mã DAX (Sẵn Sàng Copy Vào Requirement.md Hoặc Power BI)</h2>
+          <button class="btn-accent btn-sm" onclick="copyDaxCode()">📋 Copy Khối DAX Này</button>
+        </div>
+        <textarea id="dax-code-preview" rows="9" readonly style="font-family:Consolas,monospace;font-size:11.5px;background:#020617;color:#a5f3fc;"></textarea>
       </div>
     </div>
 
@@ -627,6 +684,77 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
           <span id="audit-etl-summary" style="font-size:12px;color:#34d399;font-weight:600;"></span>
         </div>
         <div id="audit-etl-table" style="max-height:360px;overflow:auto;"></div>
+      </div>
+    </div>
+
+    <!-- TAB 6: DIM & SCHEMA MANAGER -->
+    <div id="tab-schema" class="tab-content">
+      <div class="stat-grid" id="schema-top-stats"></div>
+      <div class="panel">
+        <div class="panel-header">
+          <h2>🗂️ Quản Lý Bảng DIM, Fact &amp; Schema Mô Hình Dữ Liệu</h2>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <button class="btn-accent btn-sm" onclick="copySchemaMarkdown()">📋 Copy DIM &amp; Schema (Markdown)</button>
+            <button class="btn-secondary btn-sm" onclick="copySchemaJson()">📋 Copy JSON Schema</button>
+            <button class="btn-sm" onclick="addSchemaTable()">+ Thêm Bảng DIM / Fact</button>
+            <button class="btn-success btn-sm" onclick="saveSchemaChanges()">💾 Lưu &amp; Cập Nhật Schema</button>
+          </div>
+        </div>
+        <div id="schema-source-note" style="font-size:11.5px;color:#93c5fd;margin-bottom:10px;"></div>
+        <div class="grid-2" style="grid-template-columns:340px 1fr;">
+          <div>
+            <div style="font-size:12px;font-weight:700;color:#cbd5e1;margin-bottom:6px;">Danh sách bảng (Fact &amp; DIM)</div>
+            <div id="schema-table-list" style="display:flex;flex-direction:column;gap:6px;max-height:460px;overflow:auto;"></div>
+          </div>
+          <div>
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:8px;flex-wrap:wrap;">
+              <div id="schema-selected-title" style="font-size:13px;font-weight:700;color:#93c5fd;">Chọn một bảng bên trái để xem/sửa cột</div>
+              <div style="display:flex;gap:6px;">
+                <button class="btn-sm" onclick="addSchemaColumn()">+ Thêm Cột</button>
+                <button class="btn-accent btn-sm" onclick="addCalculatedColumn()">+ Thêm Calculated Column (DAX)</button>
+                <button class="btn-danger btn-sm" onclick="deleteSelectedSchemaTable()">Xóa Bảng Này</button>
+              </div>
+            </div>
+            <div id="schema-table-meta-bar" style="display:none;grid-template-columns:1fr 140px;gap:8px;margin-bottom:8px;">
+              <div><label>Tên Bảng</label><input type="text" id="sch-tbl-name" onchange="updateSelectedSchemaTableMeta()" style="margin-bottom:0;" /></div>
+              <div>
+                <label>Vai trò</label>
+                <select id="sch-tbl-role" onchange="updateSelectedSchemaTableMeta()" style="margin-bottom:0;">
+                  <option value="Dim">DIM (Chiều)</option>
+                  <option value="Fact">Fact (Sự kiện)</option>
+                </select>
+              </div>
+            </div>
+            <div style="max-height:390px;overflow:auto;">
+              <table>
+                <thead><tr><th style="width:160px;">Tên Cột</th><th style="width:105px;">Kiểu dữ liệu</th><th style="width:45px;">Ẩn</th><th>Công thức DAX (Calculated Column — để trống nếu là cột gốc)</th><th style="width:140px;">Mô tả</th><th style="width:55px;">Xóa</th></tr></thead>
+                <tbody id="schema-cols-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="panel">
+          <div class="panel-header">
+            <h2>🔗 Quan Hệ Bảng (Star Schema Relationships)</h2>
+            <button class="btn-sm" onclick="addSchemaRelationship()">+ Thêm Quan Hệ</button>
+          </div>
+          <div style="max-height:280px;overflow:auto;">
+            <table>
+              <thead><tr><th>Bảng Fact (Nhiều)</th><th>Cột khóa ngoại</th><th>Bảng DIM (Một)</th><th>Cột khóa chính</th><th style="width:55px;">Xóa</th></tr></thead>
+              <tbody id="schema-rels-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="panel-header">
+            <h2>📄 Xem Trước Nội Dung DIM &amp; Schema (Dùng để Copy sang Requirement.md / AI)</h2>
+            <button class="btn-accent btn-sm" onclick="copySchemaMarkdown()">📋 Copy</button>
+          </div>
+          <textarea id="schema-md-preview" readonly rows="13" style="font-size:11px;line-height:1.45;margin:0;"></textarea>
+        </div>
       </div>
     </div>
   </div>
@@ -793,9 +921,36 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                   <input type="color" id="fmt-const-col" value="#ef4444" onchange="syncInspectorFormat()" />
                 </div>
               </div>
-              <div style="margin-top:6px;">
-                <label>Bo góc khung viền (Border Radius px)</label>
-                <input type="number" id="fmt-radius" value="6" onchange="syncInspectorFormat()" />
+              <div style="margin-top:6px;display:flex;gap:16px;flex-wrap:wrap;align-items:center;">
+                <div style="flex:1;min-width:160px;">
+                  <label>Bo góc khung viền (Border Radius px)</label>
+                  <input type="number" id="fmt-radius" value="6" onchange="syncInspectorFormat()" style="margin-bottom:0;" />
+                </div>
+                <label style="display:inline-flex;align-items:center;margin:14px 0 0 0;cursor:pointer;color:#93c5fd;">
+                  <input type="checkbox" id="fmt-is-heatmap" onchange="syncInspectorFormat()" /> 🔥 Bật tô màu Heatmap (cho Matrix Pivot)
+                </label>
+              </div>
+              <div style="margin-top:10px;padding-top:10px;border-top:1px dashed #334155;display:grid;grid-template-columns:1.6fr 1fr 0.7fr;gap:8px;align-items:end;">
+                <div style="display:flex;flex-direction:column;gap:6px;">
+                  <label style="display:inline-flex;align-items:center;margin:0;cursor:pointer;color:#fca5a5;">
+                    <input type="checkbox" id="fmt-trend-show" onchange="syncInspectorFormat()" /> 📈 Bật Trend Line (Đường xu hướng tương quan)
+                  </label>
+                  <label style="display:inline-flex;align-items:center;margin:0;cursor:pointer;color:#fde68a;font-size:11.5px;">
+                    <input type="checkbox" id="fmt-trend-per-series" onchange="syncInspectorFormat()" /> 🔀 Tách Trend Line riêng cho từng Legend (Combine series = Off)
+                  </label>
+                </div>
+                <div>
+                  <label>Kiểu nét Trend Line</label>
+                  <select id="fmt-trend-style" onchange="syncInspectorFormat()" style="margin-bottom:0;">
+                    <option value="solid">Nét liền (Solid)</option>
+                    <option value="dashed">Nét đứt (Dashed)</option>
+                    <option value="dotted">Chấm bi (Dotted)</option>
+                  </select>
+                </div>
+                <div>
+                  <label>Màu Trend Line</label>
+                  <input type="color" id="fmt-trend-col" value="#dc2626" onchange="syncInspectorFormat()" style="margin-bottom:0;" />
+                </div>
               </div>
             </div>
           </div>
@@ -880,6 +1035,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     let blueprint = null;
     let visualCatalog = [];
     let schemaTables = {};
+    let schemaDetail = {tables: [], relationships: [], source: '', format: ''};
+    let selectedSchemaTableIdx = 0;
     let currentDashIdx = 0;
     let editingVisualIdx = -1;
 
@@ -892,7 +1049,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     }
 
     function switchTab(tabId) {
-      const map = {'tab-dash':0, 'tab-catalog':1, 'tab-dax':2, 'tab-req':3, 'tab-audit':4};
+      const map = {'tab-dash':0, 'tab-catalog':1, 'tab-dax':2, 'tab-req':3, 'tab-audit':4, 'tab-schema':5};
       document.querySelectorAll('.tab').forEach(el => el.classList.remove('active'));
       document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
       document.querySelectorAll('.tab')[map[tabId]].classList.add('active');
@@ -979,6 +1136,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       blueprint = data.blueprint;
       visualCatalog = data.visual_catalog || [];
       schemaTables = data.schema_tables || {};
+      schemaDetail = data.schema_detail || {tables: [], relationships: [], source: '', format: ''};
+      if (selectedSchemaTableIdx >= (schemaDetail.tables || []).length) selectedSchemaTableIdx = 0;
 
       document.getElementById('hdr-vcount').innerText = visualCatalog.length;
       document.getElementById('cat-count').innerText = visualCatalog.length;
@@ -997,6 +1156,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       renderCurrentDashboard();
       renderDaxTable();
       renderAuditTab(data.profiling, data.kpi_validation, data.etl_log);
+      renderSchemaTab();
       renderStorageBadge(data.storage);
     }
 
@@ -1172,9 +1332,11 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
           <td><div style="display:flex;flex-wrap:wrap;gap:4px;">${summarizeWellsHtml(v)}</div></td>
           <td><code>X:${v.x}, Y:${v.y}, W:${v.w}, H:${v.h}</code></td>
           <td>
-            <div style="display:flex;gap:5px;">
-              <button class="btn-sm" onclick="openInspector(${vidx})">⚙️ Cấu Hình Đầy Đủ</button>
-              <button class="btn-danger" onclick="removeVisual(${vidx})">Xóa</button>
+            <div style="display:flex;gap:4px;align-items:center;">
+              <button class="btn-secondary btn-sm" title="Đẩy biểu đồ lên trên (đổi vị trí)" onclick="moveVisual(${vidx}, -1)" ${vidx === 0 ? 'disabled style="opacity:0.35;cursor:not-allowed;"' : ''}>▲</button>
+              <button class="btn-secondary btn-sm" title="Đẩy biểu đồ xuống dưới (đổi vị trí)" onclick="moveVisual(${vidx}, 1)" ${vidx === (d.visuals.length - 1) ? 'disabled style="opacity:0.35;cursor:not-allowed;"' : ''}>▼</button>
+              <button class="btn-sm" onclick="openInspector(${vidx})">⚙️ Cấu Hình</button>
+              <button class="btn-danger btn-sm" onclick="removeVisual(${vidx})">Xóa</button>
             </div>
           </td>
         `;
@@ -1262,6 +1424,12 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         }
       });
       v.field_wells = newWells;
+      if (newType === 'matrix' || newType === 'CalendarHeatmapAppSource' || newType === 'TableHeatMap1443716069308') {
+        v.format = Object.assign({}, v.format || {}, { is_heatmap: true });
+      }
+      if (newType === 'scatterChart') {
+        v.format = Object.assign({}, v.format || {}, { trend_line_show: true });
+      }
       refreshInspectorDetails();
     }
 
@@ -1390,6 +1558,17 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       document.getElementById('fmt-const-lbl').value = f.constant_line_label || '';
       document.getElementById('fmt-const-col').value = f.constant_line_color || '#ef4444';
       document.getElementById('fmt-radius').value = f.border_radius !== undefined ? f.border_radius : 6;
+      const hmChk = document.getElementById('fmt-is-heatmap');
+      const isHmType = v.type === 'matrix' || v.type === 'CalendarHeatmapAppSource' || v.type === 'TableHeatMap1443716069308';
+      if (hmChk) hmChk.checked = f.is_heatmap === true || (f.is_heatmap !== false && isHmType);
+      const trChk = document.getElementById('fmt-trend-show');
+      if (trChk) trChk.checked = f.trend_line_show === true || (f.trend_line_show !== false && v.type === 'scatterChart');
+      const trPer = document.getElementById('fmt-trend-per-series');
+      if (trPer) trPer.checked = f.trend_line_per_series === true;
+      const trStyle = document.getElementById('fmt-trend-style');
+      if (trStyle) trStyle.value = f.trend_line_style || 'solid';
+      const trCol = document.getElementById('fmt-trend-col');
+      if (trCol) trCol.value = f.trend_line_color || '#dc2626';
 
       // Sort field options from currently bound fields
       const sortSel = document.getElementById('fmt-sort-field');
@@ -1469,6 +1648,11 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         border_show: document.getElementById('fmt-border-show').checked,
         border_color: document.getElementById('fmt-border-color').value,
         border_radius: parseInt(document.getElementById('fmt-radius').value) || 0,
+        is_heatmap: !!(document.getElementById('fmt-is-heatmap') && document.getElementById('fmt-is-heatmap').checked),
+        trend_line_show: !!(document.getElementById('fmt-trend-show') && document.getElementById('fmt-trend-show').checked),
+        trend_line_per_series: !!(document.getElementById('fmt-trend-per-series') && document.getElementById('fmt-trend-per-series').checked),
+        trend_line_style: (document.getElementById('fmt-trend-style') && document.getElementById('fmt-trend-style').value) || 'solid',
+        trend_line_color: (document.getElementById('fmt-trend-col') && document.getElementById('fmt-trend-col').value) || '#dc2626',
         top_n: topnRaw ? parseInt(topnRaw) : null,
         top_n_direction: document.getElementById('fmt-topn-dir').value,
         sort_field: document.getElementById('fmt-sort-field').value,
@@ -1545,16 +1729,42 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         }
       });
 
+      const usedIds = new Set((d.visuals || []).map(x => x.id));
+      const prefix = d.id.replace('-', '');
+      let nextN = 1;
+      while (usedIds.has(`${prefix}-${String(nextN).padStart(2, '0')}`)) nextN++;
+      const newId = `${prefix}-${String(nextN).padStart(2, '0')}`;
+
+      const gridSlots = [
+        [16, 212, 410, 240], [436, 212, 410, 240], [856, 212, 408, 240],
+        [16, 462, 410, 242], [436, 462, 410, 242], [856, 462, 408, 242],
+      ];
+      const occupied = new Set((d.visuals || []).map(x => `${x.x},${x.y}`));
+      const slot = gridSlots.find(s => !occupied.has(`${s[0]},${s[1]}`)) || gridSlots[d.visuals.length % gridSlots.length];
+
       d.visuals.push({
-        id: `${d.id.replace('-','')}-0${d.visuals.length+1}`,
+        id: newId,
         title: `${meta.name_vi} mới`,
         type: vtype,
-        x: 16, y: 212, w: 410, h: 240,
+        x: slot[0], y: slot[1], w: slot[2], h: slot[3],
         field_wells: defaultWells,
         format: { title_show: true, legend_show: true, legend_position: 'Top', border_show: true, border_radius: 6 }
       });
       renderCurrentDashboard();
       renderDashboardPills();
+    }
+
+    function moveVisual(vidx, delta) {
+      const arr = blueprint.dashboards[currentDashIdx].visuals;
+      const target = vidx + delta;
+      if (target < 0 || target >= arr.length) return;
+      // Swap both list order AND (x, y, w, h) canvas slot positions so Power BI layout updates intuitively
+      const a = arr[vidx], b = arr[target];
+      const posA = { x: a.x, y: a.y, w: a.w, h: a.h };
+      a.x = b.x; a.y = b.y; a.w = b.w; a.h = b.h;
+      b.x = posA.x; b.y = posA.y; b.w = posA.w; b.h = posA.h;
+      [arr[vidx], arr[target]] = [arr[target], arr[vidx]];
+      renderCurrentDashboard();
     }
 
     function removeVisual(vidx) {
@@ -1645,25 +1855,73 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       });
     }
 
+    function buildDaxCodeText() {
+      const list = (blueprint && blueprint.dax_measures) || [];
+      if (!list.length) return '// Chưa có DAX Measure nào (hãy nạp file .pbip có sẵn hoặc chạy Sinh Dashboard).';
+      return list.map(m => `${m.name} =\n${(m.expression || '').trim()}`).join('\n\n');
+    }
+
+    function buildDaxMarkdownText() {
+      const list = (blueprint && blueprint.dax_measures) || [];
+      if (!list.length) return '# Chưa có DAX Measure nào.';
+      const rows = [
+        '### Danh Mục Measures & Công Thức DAX',
+        '',
+        '| Measure | Bảng / Thư mục | Định dạng | Mô tả |',
+        '|---|---|---|---|',
+        ...list.map(m => `| \`${m.name}\` | ${m.owner_table || m.folder || ''} | \`${m.formatString || ''}\` | ${m.description || ''} |`),
+        '',
+        '```DAX',
+        buildDaxCodeText(),
+        '```',
+      ];
+      return rows.join('\n');
+    }
+
+    function refreshDaxPreview() {
+      const el = document.getElementById('dax-code-preview');
+      if (el) el.value = buildDaxCodeText();
+    }
+    function copyDaxCode() { copyText(buildDaxCodeText(), 'DAX Measures'); }
+    function copyDaxMarkdown() { copyText(buildDaxMarkdownText(), 'Bảng Measures & DAX (Markdown)'); }
+    function downloadDaxFile() {
+      const txt = buildDaxCodeText();
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([txt], {type: 'text/plain;charset=utf-8'}));
+      a.download = 'dax_measures.dax';
+      a.click();
+      URL.revokeObjectURL(a.href);
+    }
+
     function renderDaxTable() {
-      document.getElementById('dax-count').innerText = blueprint.dax_measures.length;
+      const list = (blueprint && blueprint.dax_measures) || [];
+      document.getElementById('dax-count').innerText = list.length;
       const tbody = document.getElementById('dax-tbody');
       tbody.innerHTML = '';
-      blueprint.dax_measures.forEach((m, idx) => {
+      if (!list.length) {
+        tbody.innerHTML = '<tr><td colspan="6" style="color:#64748b;text-align:center;padding:18px;">Chưa có DAX Measure nào. Hãy chọn file <code>.pbip</code> có sẵn ở Tab 2 rồi bấm <strong>🔍 Đọc Schema</strong>, hoặc bấm <strong>+ Thêm DAX Measure</strong>.</td></tr>';
+        refreshDaxPreview();
+        return;
+      }
+      list.forEach((m, idx) => {
         const tr = document.createElement('tr');
+        const badge = m.existing_in_model ? `<span class="well-tag" style="background:#065f46;color:#a7f3d0;margin-left:4px;font-size:10px;">PBIP</span>` : '';
         tr.innerHTML = `
-          <td><input value="${m.name}" onchange="blueprint.dax_measures[${idx}].name=this.value" /></td>
-          <td><input value="${m.folder||''}" onchange="blueprint.dax_measures[${idx}].folder=this.value" /></td>
-          <td><input value="${m.expression.replace(/"/g, '&quot;')}" onchange="blueprint.dax_measures[${idx}].expression=this.value" style="font-family:Consolas,monospace;" /></td>
-          <td><input value="${m.formatString||''}" onchange="blueprint.dax_measures[${idx}].formatString=this.value" /></td>
-          <td><input value="${m.description||''}" onchange="blueprint.dax_measures[${idx}].description=this.value" /></td>
-          <td><button class="btn-danger" onclick="blueprint.dax_measures.splice(${idx},1);renderDaxTable()">Xóa</button></td>
+          <td><div style="display:flex;align-items:center;gap:4px;"><input value="${esc(m.name)}" onchange="blueprint.dax_measures[${idx}].name=this.value;refreshDaxPreview()" />${badge}</div></td>
+          <td><input value="${esc(m.folder || m.owner_table || '')}" onchange="blueprint.dax_measures[${idx}].folder=this.value;refreshDaxPreview()" /></td>
+          <td><textarea rows="2" onchange="blueprint.dax_measures[${idx}].expression=this.value;refreshDaxPreview()" style="font-family:Consolas,monospace;font-size:11.5px;margin-bottom:0;">${esc(m.expression || '')}</textarea></td>
+          <td><input value="${esc(m.formatString || '')}" onchange="blueprint.dax_measures[${idx}].formatString=this.value;refreshDaxPreview()" /></td>
+          <td><input value="${esc(m.description || '')}" onchange="blueprint.dax_measures[${idx}].description=this.value;refreshDaxPreview()" /></td>
+          <td><button class="btn-danger btn-sm" onclick="blueprint.dax_measures.splice(${idx},1);renderDaxTable()">Xóa</button></td>
         `;
         tbody.appendChild(tr);
       });
+      refreshDaxPreview();
     }
 
     function addDaxMeasure() {
+      if (!blueprint) blueprint = { project: {}, dax_measures: [], dashboards: [] };
+      if (!Array.isArray(blueprint.dax_measures)) blueprint.dax_measures = [];
       blueprint.dax_measures.unshift({
         name: "Custom KPI Measure",
         folder: "07. Custom Measures",
@@ -1672,6 +1930,22 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         description: "Measure tùy chỉnh"
       });
       renderDaxTable();
+    }
+
+    async function saveDaxMeasures() {
+      const list = (blueprint && blueprint.dax_measures) || [];
+      const res = await fetch('/api/save-dax', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({dax_measures: list})
+      });
+      const out = await res.json();
+      if (out.status === 'ok') {
+        showToast(`✅ Đã lưu ${out.count} DAX Measures vào dự án!`);
+        renderCurrentDashboard();
+      } else {
+        showToast('❌ Lỗi lưu DAX Measures: ' + out.error, true);
+      }
     }
 
     const esc = s => String(s === null || s === undefined ? '' : s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -1945,6 +2219,286 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       } else showToast('❌ ' + out.error, true);
     }
 
+    // ---------- Tab 6: DIM & Schema Manager ----------
+    function buildSchemaMarkdown() {
+      const tbls = (schemaDetail && schemaDetail.tables) || [];
+      const rels = (schemaDetail && schemaDetail.relationships) || [];
+      if (!tbls.length) return '# Chưa có thông tin DIM & Schema (hãy nạp CSV hoặc bấm Đọc Schema từ file .pbip).';
+      let lines = [
+        '# DIM & SCHEMA MÔ HÌNH DỮ LIỆU POWER BI',
+        schemaDetail.source ? `- Nguồn: \`${schemaDetail.source}\` (${(schemaDetail.format || '').toUpperCase()})` : '',
+        `- Tổng số bảng: ${tbls.length} (${tbls.filter(t => t.role === 'Fact').length} Fact, ${tbls.filter(t => t.role !== 'Fact').length} DIM)`,
+        '',
+      ].filter(Boolean);
+      const sorted = [...tbls].sort((a, b) => (a.role === 'Fact' ? 0 : 1) - (b.role === 'Fact' ? 0 : 1));
+      sorted.forEach(t => {
+        lines.push(`## [${t.role || 'Dim'}] ${t.name}`);
+        lines.push('| Cột | Kiểu dữ liệu | Ẩn | Mô tả |');
+        lines.push('|---|---|---|---|');
+        (t.columns || []).forEach(c => {
+          lines.push(`| \`${c.name}\` | ${c.dataType || 'string'} | ${c.isHidden ? 'Yes' : 'No'} | ${c.description || ''} |`);
+        });
+        lines.push('');
+      });
+      if (rels.length) {
+        lines.push('## Relationships (Quan hệ 1:*)');
+        lines.push('| Bảng Fact | Cột nguồn | Bảng DIM | Cột đích |');
+        lines.push('|---|---|---|---|');
+        rels.forEach(r => lines.push(`| \`${r.fromTable}\` | \`${r.fromColumn}\` | \`${r.toTable}\` | \`${r.toColumn}\` |`));
+        lines.push('');
+      }
+      const measList = (blueprint && blueprint.dax_measures) || [];
+      if (measList.length) {
+        lines.push('## DAX Measures');
+        lines.push('```DAX');
+        lines.push(buildDaxCodeText());
+        lines.push('```');
+        lines.push('');
+      }
+      return lines.join('\n');
+    }
+
+    function renderSchemaTab() {
+      const tbls = (schemaDetail && schemaDetail.tables) || [];
+      const rels = (schemaDetail && schemaDetail.relationships) || [];
+      const cntEl = document.getElementById('schema-count');
+      if (cntEl) cntEl.innerText = tbls.length;
+
+      const nFact = tbls.filter(t => t.role === 'Fact').length;
+      const nDim = tbls.length - nFact;
+      const nCols = tbls.reduce((acc, t) => acc + (t.columns || []).length, 0);
+      const statsEl = document.getElementById('schema-top-stats');
+      if (statsEl) {
+        statsEl.innerHTML = [
+          [tbls.length, 'Tổng số bảng'],
+          [nFact, 'Bảng Fact'],
+          [nDim, 'Bảng DIM'],
+          [nCols, 'Tổng số cột'],
+          [rels.length, 'Quan hệ (1:*)'],
+        ].map(([v, l]) => `<div class="stat-box"><div class="val">${v}</div><div class="lbl">${l}</div></div>`).join('');
+      }
+      const noteEl = document.getElementById('schema-source-note');
+      if (noteEl) {
+        noteEl.innerHTML = tbls.length
+          ? `Nguồn Schema hiện tại: <strong>${esc(schemaDetail.source || 'Workspace hiện tại')}</strong> · Định dạng: <code>${esc((schemaDetail.format || 'star_schema').toUpperCase())}</code>`
+          : 'Chưa có dữ liệu DIM & Schema. Hãy chạy ETL từ CSV hoặc chọn Tab 2 → bấm "🔍 Đọc Schema" trên file .pbip có sẵn.';
+      }
+
+      const listEl = document.getElementById('schema-table-list');
+      if (listEl) {
+        listEl.innerHTML = tbls.map((t, idx) => `
+          <div onclick="selectSchemaTable(${idx})" style="padding:8px 10px;border-radius:6px;cursor:pointer;border:1px solid ${idx===selectedSchemaTableIdx ? '#3b82f6' : '#334155'};background:${idx===selectedSchemaTableIdx ? '#1e3a8a' : '#0f172a'};display:flex;justify-content:space-between;align-items:center;gap:6px;">
+            <div>
+              <strong style="font-size:12px;color:#f8fafc;">${esc(t.name)}</strong>
+              <div style="font-size:10.5px;color:#94a3b8;">${(t.columns||[]).length} cột${(t.measures||[]).length ? ` · ${t.measures.length} measures` : ''}</div>
+            </div>
+            <span class="well-tag" style="background:${t.role==='Fact' ? '#b45309' : '#065f46'};color:#fff;">${esc(t.role || 'Dim')}</span>
+          </div>`).join('') || '<span style="color:#64748b;font-size:12px;">Chưa có bảng nào.</span>';
+      }
+
+      const metaBar = document.getElementById('schema-table-meta-bar');
+      const colsTbody = document.getElementById('schema-cols-tbody');
+      if (tbls[selectedSchemaTableIdx]) {
+        const cur = tbls[selectedSchemaTableIdx];
+        document.getElementById('schema-selected-title').innerText = `Bảng đang chọn: ${cur.name} (${cur.role || 'Dim'})`;
+        metaBar.style.display = 'grid';
+        document.getElementById('sch-tbl-name').value = cur.name;
+        document.getElementById('sch-tbl-role').value = cur.role || 'Dim';
+        colsTbody.innerHTML = (cur.columns || []).map((c, cidx) => `
+          <tr>
+            <td><input value="${esc(c.name)}" onchange="schemaDetail.tables[${selectedSchemaTableIdx}].columns[${cidx}].name=this.value;refreshSchemaPreview()" /></td>
+            <td>
+              <select onchange="schemaDetail.tables[${selectedSchemaTableIdx}].columns[${cidx}].dataType=this.value;refreshSchemaPreview()">
+                ${['string','int64','double','dateTime','boolean'].map(dt => `<option value="${dt}" ${(c.dataType||'string').toLowerCase()===dt.toLowerCase()?'selected':''}>${dt}</option>`).join('')}
+              </select>
+            </td>
+            <td style="text-align:center;"><input type="checkbox" ${c.isHidden?'checked':''} onchange="schemaDetail.tables[${selectedSchemaTableIdx}].columns[${cidx}].isHidden=this.checked;refreshSchemaPreview()" /></td>
+            <td><input value="${esc(c.expression||'')}" placeholder="VD: FORMAT(RELATED('dim_date'[FullDate]), &quot;yyyy-MM-dd&quot;) &amp; &quot; | &quot; &amp; RELATED('dim_time'[HourLabel])" style="font-family:monospace;font-size:11px;${c.expression ? 'border-color:#8b5cf6;background:#1e1b4b;' : ''}" onchange="schemaDetail.tables[${selectedSchemaTableIdx}].columns[${cidx}].expression=this.value;refreshSchemaPreview()" /></td>
+            <td><input value="${esc(c.description||'')}" placeholder="Mô tả nghiệp vụ..." onchange="schemaDetail.tables[${selectedSchemaTableIdx}].columns[${cidx}].description=this.value;refreshSchemaPreview()" /></td>
+            <td><button class="btn-danger btn-sm" onclick="schemaDetail.tables[${selectedSchemaTableIdx}].columns.splice(${cidx},1);renderSchemaTab()">Xóa</button></td>
+          </tr>`).join('');
+      } else {
+        document.getElementById('schema-selected-title').innerText = 'Chưa chọn bảng';
+        metaBar.style.display = 'none';
+        colsTbody.innerHTML = '';
+      }
+
+      const relTbody = document.getElementById('schema-rels-tbody');
+      if (relTbody) {
+        relTbody.innerHTML = rels.map((r, ridx) => `
+          <tr>
+            <td><input value="${esc(r.fromTable||'')}" onchange="schemaDetail.relationships[${ridx}].fromTable=this.value;refreshSchemaPreview()" /></td>
+            <td><input value="${esc(r.fromColumn||'')}" onchange="schemaDetail.relationships[${ridx}].fromColumn=this.value;refreshSchemaPreview()" /></td>
+            <td><input value="${esc(r.toTable||'')}" onchange="schemaDetail.relationships[${ridx}].toTable=this.value;refreshSchemaPreview()" /></td>
+            <td><input value="${esc(r.toColumn||'')}" onchange="schemaDetail.relationships[${ridx}].toColumn=this.value;refreshSchemaPreview()" /></td>
+            <td><button class="btn-danger btn-sm" onclick="schemaDetail.relationships.splice(${ridx},1);renderSchemaTab()">Xóa</button></td>
+          </tr>`).join('') || '<tr><td colspan="5" style="color:#64748b;">Chưa có quan hệ nào.</td></tr>';
+      }
+      refreshSchemaPreview();
+    }
+
+    function refreshSchemaPreview() {
+      const ta = document.getElementById('schema-md-preview');
+      if (ta) ta.value = buildSchemaMarkdown();
+    }
+    function selectSchemaTable(idx) { selectedSchemaTableIdx = idx; renderSchemaTab(); }
+    function updateSelectedSchemaTableMeta() {
+      const cur = schemaDetail.tables[selectedSchemaTableIdx];
+      if (!cur) return;
+      cur.name = document.getElementById('sch-tbl-name').value.trim() || cur.name;
+      cur.role = document.getElementById('sch-tbl-role').value;
+      renderSchemaTab();
+    }
+    function addSchemaTable() {
+      schemaDetail.tables.push({name: `Dim_New_${schemaDetail.tables.length + 1}`, role: 'Dim', columns: [{name: 'Key', dataType: 'int64', isHidden: true}, {name: 'Label', dataType: 'string', isHidden: false}], measures: []});
+      selectedSchemaTableIdx = schemaDetail.tables.length - 1;
+      renderSchemaTab();
+    }
+    function deleteSelectedSchemaTable() {
+      if (!schemaDetail.tables[selectedSchemaTableIdx]) return;
+      if (!confirm(`Xóa bảng '${schemaDetail.tables[selectedSchemaTableIdx].name}' khỏi danh sách Schema?`)) return;
+      schemaDetail.tables.splice(selectedSchemaTableIdx, 1);
+      selectedSchemaTableIdx = Math.max(0, selectedSchemaTableIdx - 1);
+      renderSchemaTab();
+    }
+    function addSchemaColumn() {
+      const cur = schemaDetail.tables[selectedSchemaTableIdx];
+      if (!cur) return;
+      cur.columns.push({name: 'NewColumn', dataType: 'string', isHidden: false, expression: '', description: ''});
+      renderSchemaTab();
+    }
+    function addCalculatedColumn() {
+      const cur = schemaDetail.tables[selectedSchemaTableIdx];
+      if (!cur) { showToast('Hãy chọn một bảng (VD: fact_flight) bên trái trước!', true); return; }
+      cur.columns.push({
+        name: 'DateHourBucket',
+        dataType: 'string',
+        isHidden: false,
+        expression: `FORMAT(RELATED('dim_date'[FullDate]), "yyyy-MM-dd") & " | " & RELATED('dim_time'[HourLabel])`,
+        description: 'Calculated Column (DAX)'
+      });
+      renderSchemaTab();
+      showToast(`✨ Đã thêm mẫu Calculated Column vào bảng ${cur.name} — hãy chỉnh sửa công thức DAX rồi bấm "💾 Lưu & Cập Nhật Schema"!`);
+    }
+    function addSchemaRelationship() {
+      schemaDetail.relationships.push({fromTable: (schemaDetail.tables[0] && schemaDetail.tables[0].name) || 'Fact_Main', fromColumn: '', toTable: '', toColumn: ''});
+      renderSchemaTab();
+    }
+    function copySchemaMarkdown() { copyText(buildSchemaMarkdown(), 'DIM & Schema (Markdown)'); }
+    function copySchemaJson() { copyText(JSON.stringify(schemaDetail, null, 2), 'DIM & Schema (JSON)'); }
+
+    async function saveSchemaChanges() {
+      const res = await fetch('/api/save-schema', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({schema_detail: schemaDetail})
+      });
+      const out = await res.json();
+      if (out.status === 'ok') {
+        schemaTables = out.schema_tables || schemaTables;
+        if (blueprint) blueprint.custom_schema = schemaDetail;
+        showToast(`✅ Đã lưu & cập nhật ${schemaDetail.tables.length} bảng DIM/Schema vào dự án!`);
+        renderCurrentDashboard();
+      } else {
+        showToast('❌ Lỗi lưu Schema: ' + out.error, true);
+      }
+    }
+
+    function switchInputMode(mode) {
+      const isPbip = mode === 'pbip';
+      document.getElementById('launcher-mode-csv').style.display = isPbip ? 'none' : 'block';
+      document.getElementById('launcher-mode-pbip').style.display = isPbip ? 'block' : 'none';
+      document.getElementById('btn-mode-csv').style.background = isPbip ? '#334155' : '#2563eb';
+      document.getElementById('btn-mode-pbip').style.background = isPbip ? '#2563eb' : '#334155';
+    }
+
+    async function inspectExistingPbip() {
+      const pbipPath = document.getElementById('pbip-src-path').value.trim();
+      if (!pbipPath) { showToast('Hãy nhập đường dẫn file .pbip trước!', true); return; }
+      const box = document.getElementById('pbip-schema-preview');
+      box.style.display = 'block';
+      box.innerText = '⏳ Đang đọc cấu trúc SemanticModel (.tmdl / model.bim)...';
+      const res = await fetch('/api/inspect-pbip', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({pbip_path: pbipPath})
+      });
+      const out = await res.json();
+      if (out.status === 'ok') {
+        const s = out.schema;
+        const tblNames = Object.keys(s.schema_tables || {});
+        // Immediately sync Tab 6 (DIM & Schema) and all dropdowns with the inspected Power BI model!
+        schemaTables = s.schema_tables || {};
+        schemaDetail = {
+          tables: s.tables || [],
+          relationships: s.relationships || [],
+          source: s.pbip_path || pbipPath,
+          format: s.format || 'tmdl',
+        };
+        selectedSchemaTableIdx = 0;
+        renderSchemaTab();
+        // Also populate Tab DAX immediately with all measures found inside the inspected .pbip!
+        const pbipMeasures = s.existing_measures || [];
+        if (pbipMeasures.length) {
+          if (!blueprint) blueprint = { project: {}, dax_measures: [], dashboards: [] };
+          if (!Array.isArray(blueprint.dax_measures)) blueprint.dax_measures = [];
+          const existingKeys = new Set(blueprint.dax_measures.map(m => (m.name || '').toLowerCase()));
+          pbipMeasures.forEach(em => {
+            if (!existingKeys.has((em.name || '').toLowerCase())) {
+              blueprint.dax_measures.push({
+                name: em.name,
+                expression: em.expression || '',
+                formatString: em.formatString || '#,##0',
+                folder: em.folder || em.table || s.fact_table || 'PBIP',
+                owner_table: em.table || s.fact_table || '',
+                description: em.description || `Measure có sẵn từ bảng ${em.table || ''}`,
+                existing_in_model: true,
+              });
+              existingKeys.add((em.name || '').toLowerCase());
+            }
+          });
+          renderDaxTable();
+        }
+        const daxBtn = pbipMeasures.length
+          ? `<button class="btn-success btn-sm" style="margin-left:6px;" onclick="switchTab('tab-dax')">📐 Xem &amp; Copy ${pbipMeasures.length} Measures (Tab DAX)</button>`
+          : '';
+        box.innerHTML = `✅ Đọc thành công <strong>${tblNames.length} bảng</strong> (Định dạng: <code>${esc(s.format.toUpperCase())}</code> · Fact chính: <code>${esc(s.fact_table)}</code> · Bảng ngày: <code>${esc(s.date_table || 'N/A')}</code> · Measures có sẵn: <strong>${pbipMeasures.length}</strong> · Quan hệ: <strong>${(s.relationships||[]).length}</strong> · cache.abf: ${s.has_cache_abf ? `✅ ${s.cache_mb} MB` : 'Chưa có'}) <button class="btn-accent btn-sm" style="margin-left:8px;" onclick="switchTab('tab-schema')">📂 Xem &amp; Copy DIM/Schema</button>${daxBtn}<br/><span style="color:#cbd5e1;">Các bảng: ${tblNames.map(t => `<code>${esc(t)}</code>`).join(', ')}</span>`;
+        showToast(`✅ Đã đọc ${tblNames.length} bảng & ${pbipMeasures.length} DAX measures lên Web!`);
+      } else {
+        box.innerHTML = `<span style="color:#fca5a5;">❌ ${esc(out.error)}</span>`;
+        showToast('❌ ' + out.error, true);
+      }
+    }
+
+    async function runFromExistingPbip() {
+      const pbipPath = document.getElementById('pbip-src-path').value.trim();
+      const reqPath = document.getElementById('pbip-req-path').value.trim();
+      const projName = document.getElementById('pbip-proj-name').value.trim();
+      if (!pbipPath) { showToast('Hãy nhập đường dẫn file .pbip trước!', true); return; }
+      const bar = document.getElementById('pipe-status-bar');
+      bar.style.display = 'block';
+      bar.style.color = '#fbbf24';
+      bar.innerText = `⏳ Đang đọc mô hình Power BI có sẵn '${pbipPath}' & sinh Dashboard (bỏ qua ETL)...`;
+      const res = await fetch('/api/run-from-pbip', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({pbip_path: pbipPath, req_path: reqPath, project_name: projName})
+      });
+      const out = await res.json();
+      if (out.status === 'ok') {
+        const pbi = out.summary || {};
+        bar.style.color = '#10b981';
+        bar.innerText = `✅ Hoàn tất! Giữ nguyên ETL & dữ liệu gốc (${pbi.source_format.toUpperCase()}), đã thêm ${pbi.injected_measures_count} DAX measures, sinh ${pbi.pages_count} trang (${pbi.visuals_count} visuals) -> ${pbi.pbip_path}`;
+        showToast(`✅ Đã sinh ${pbi.pages_count} trang Dashboard từ Power BI có sẵn!`);
+        currentDashIdx = 0;
+        await loadAllData();
+      } else {
+        bar.style.color = '#ef4444';
+        bar.innerText = '❌ Lỗi: ' + out.error;
+        showToast('❌ ' + out.error, true);
+      }
+    }
+
     // ==================== API ACTIONS ====================
     async function uploadInputFile(inputEl, kind) {
       if (!inputEl.files || !inputEl.files[0]) return;
@@ -1955,7 +2509,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       const res = await fetch('/api/upload-input', {method: 'POST', body: formData});
       const out = await res.json();
       if (out.status === 'ok') {
-        document.getElementById(kind === 'csv' ? 'pipe-csv-path' : 'pipe-req-path').value = out.saved_path;
+        const targetId = kind === 'csv' ? 'pipe-csv-path' : (kind === 'pbip_req' ? 'pbip-req-path' : 'pipe-req-path');
+        document.getElementById(targetId).value = out.saved_path;
         showToast(`✅ Đã nạp file: ${out.saved_path}`);
       } else {
         showToast('❌ Lỗi tải file: ' + out.error, true);
@@ -2062,8 +2617,110 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 """
 
 
+def _load_saved_custom_schema(root: Path) -> Optional[Dict[str, Any]]:
+    p = root / "config" / "custom_schema.json"
+    if p.is_file():
+        try:
+            data = json.loads(p.read_text(encoding="utf-8"))
+            if data and data.get("tables"):
+                return data
+        except Exception:
+            pass
+    return None
+
+
+def _merge_custom_schema_into_blueprint(root: Path, bp: Dict[str, Any]) -> Dict[str, Any]:
+    """Preserve user-created/edited DIM tables & relationships from config/custom_schema.json across runs."""
+    saved = _load_saved_custom_schema(root)
+    if not saved:
+        return bp
+    base_detail = _extract_full_schema_detail(root, bp)
+    base_tables = list(base_detail.get("tables") or [])
+    by_name = {t["name"].lower(): idx for idx, t in enumerate(base_tables)}
+    for ct in saved.get("tables", []):
+        cname = (ct.get("name") or "").strip()
+        if not cname:
+            continue
+        if cname.lower() in by_name:
+            # Keep user's edited role/descriptions/columns
+            base_tables[by_name[cname.lower()]] = ct
+        else:
+            base_tables.append(ct)
+            by_name[cname.lower()] = len(base_tables) - 1
+
+    base_rels = list(base_detail.get("relationships") or [])
+    seen_r = {(r.get("fromTable", "").lower(), r.get("fromColumn", "").lower(), r.get("toTable", "").lower(), r.get("toColumn", "").lower()) for r in base_rels}
+    for cr in saved.get("relationships", []):
+        key = (cr.get("fromTable", "").lower(), cr.get("fromColumn", "").lower(), cr.get("toTable", "").lower(), cr.get("toColumn", "").lower())
+        if key not in seen_r and cr.get("fromTable") and cr.get("toTable"):
+            base_rels.append(cr)
+            seen_r.add(key)
+
+    merged = {
+        "tables": base_tables,
+        "relationships": base_rels,
+        "source": base_detail.get("source") or saved.get("source", ""),
+        "format": base_detail.get("format") or saved.get("format", ""),
+    }
+    bp["custom_schema"] = merged
+    if bp.get("pbip_schema") is not None:
+        bp["pbip_schema"]["tables"] = base_tables
+        bp["pbip_schema"]["relationships"] = base_rels
+        bp["pbip_schema"]["schema_tables"] = {
+            t["name"]: [c["name"] for c in t.get("columns", []) if not c.get("isHidden")]
+            for t in base_tables
+            if t.get("name")
+        }
+    return bp
+
+
+def _extract_full_schema_detail(root: Path, blueprint: Dict[str, Any]) -> Dict[str, Any]:
+    """Return rich {tables, relationships, source, format} for Tab 6 (DIM & Schema) across CSV & PBIP modes."""
+    if blueprint.get("custom_schema") and blueprint["custom_schema"].get("tables"):
+        return blueprint["custom_schema"]
+    saved = _load_saved_custom_schema(root)
+    if saved:
+        return saved
+
+    pbip_sc = blueprint.get("pbip_schema") or {}
+    if pbip_sc.get("tables"):
+        return {
+            "tables": pbip_sc["tables"],
+            "relationships": pbip_sc.get("relationships", []),
+            "source": blueprint.get("project", {}).get("source_pbip", ""),
+            "format": blueprint.get("project", {}).get("source_format", "tmdl"),
+        }
+
+    proj = blueprint.get("project") or {}
+    proj_name = proj.get("name", "")
+    out_dir = root / proj.get("output_pbi_dir", "output_pbi")
+    sm_dir = out_dir / f"{proj_name}.SemanticModel" if proj_name else None
+    if sm_dir and sm_dir.is_dir():
+        try:
+            insp = inspect_existing_pbip(sm_dir)
+            return {
+                "tables": insp["tables"],
+                "relationships": insp.get("relationships", []),
+                "source": str(sm_dir),
+                "format": insp.get("format", "bim"),
+            }
+        except Exception:
+            pass
+
+    return {"tables": [], "relationships": [], "source": "", "format": ""}
+
+
 def _extract_dynamic_schema_tables(root: Path, blueprint: Dict[str, Any]) -> Dict[str, List[str]]:
-    """Dynamically extract {TableName: [ColumnName, ...]} from model.bim so Web UI works with ANY CSV dataset."""
+    """Dynamically extract {TableName: [ColumnName, ...]} from custom_schema, PBIP schema, or model.bim."""
+    if blueprint.get("custom_schema") and blueprint["custom_schema"].get("tables"):
+        return {
+            t["name"]: [c["name"] for c in t.get("columns", []) if not c.get("isHidden")]
+            for t in blueprint["custom_schema"]["tables"]
+            if t.get("name")
+        }
+    pbip_tables = (blueprint.get("pbip_schema") or {}).get("schema_tables")
+    if pbip_tables:
+        return pbip_tables
     proj_name = blueprint.get("project", {}).get("name", "US_Flight_Operations")
     out_dir = blueprint.get("project", {}).get("output_pbi_dir", "output_pbi")
     bim_path = root / out_dir / f"{proj_name}.SemanticModel" / "model.bim"
@@ -2228,12 +2885,43 @@ def create_app(workspace_dir: str) -> Flask:
             "blueprint": bp,
             "visual_catalog": get_full_visual_catalog(str(root)),
             "schema_tables": _extract_dynamic_schema_tables(root, bp),
+            "schema_detail": _extract_full_schema_detail(root, bp),
             "requirement_md": req_md,
             "profiling": prof,
             "kpi_validation": kpi,
             "etl_log": etl_log,
             "storage": _inspect_workspace_storage(root),
         })
+
+    @app.route("/api/save-schema", methods=["POST"])
+    def api_save_schema():
+        try:
+            payload = request.get_json(force=True) or {}
+            sd = payload.get("schema_detail") or {}
+            # Always persist to config/custom_schema.json so manually added DIMs survive Sinh Dashboard runs!
+            cs_path = root / "config" / "custom_schema.json"
+            cs_path.parent.mkdir(parents=True, exist_ok=True)
+            cs_path.write_text(json.dumps(sd, indent=2, ensure_ascii=False), encoding="utf-8")
+
+            bp = parser.load_blueprint_or_empty()
+            bp["custom_schema"] = sd
+            if bp.get("pbip_schema") is not None:
+                bp["pbip_schema"]["tables"] = sd.get("tables", [])
+                bp["pbip_schema"]["relationships"] = sd.get("relationships", [])
+                bp["pbip_schema"]["schema_tables"] = {
+                    t["name"]: [c["name"] for c in t.get("columns", []) if not c.get("isHidden")]
+                    for t in sd.get("tables", [])
+                    if t.get("name")
+                }
+            if not bp.get("is_empty"):
+                parser.save_blueprint(bp)
+            return jsonify({
+                "status": "ok",
+                "schema_tables": _extract_dynamic_schema_tables(root, bp),
+                "schema_detail": sd,
+            })
+        except Exception as e:
+            return jsonify({"status": "error", "error": str(e)}), 500
 
     @app.route("/api/storage", methods=["GET"])
     def api_storage():
@@ -2348,9 +3036,25 @@ def create_app(workspace_dir: str) -> Flask:
             payload = request.get_json(force=True) or {}
             bp = payload.get("blueprint")
             if bp and not bp.get("is_empty"):
+                # Always deduplicate visual IDs per dashboard page so Power BI Desktop never drops a visual
+                for dash in bp.get("dashboards", []):
+                    seen_ids = set()
+                    prefix = str(dash.get("id", "DB")).replace("-", "")
+                    for vi, vis in enumerate(dash.get("visuals", [])):
+                        vid = (vis.get("id") or f"{prefix}-{vi + 1:02d}").strip()
+                        if vid in seen_ids:
+                            n_id = 1
+                            while f"{prefix}-{n_id:02d}" in seen_ids:
+                                n_id += 1
+                            vid = f"{prefix}-{n_id:02d}"
+                            vis["id"] = vid
+                        seen_ids.add(vid)
+                bp = _merge_custom_schema_into_blueprint(root, bp)
                 parser.save_blueprint(bp)
             else:
                 bp = parser.load_blueprint_or_empty()
+                if not bp.get("is_empty"):
+                    bp = _merge_custom_schema_into_blueprint(root, bp)
             if bp.get("is_empty"):
                 return jsonify({"status": "error", "error": "Chưa có dự án nào. Hãy nạp CSV + Requirement.md và chạy 'Chạy Tự Động A–Z' trước."}), 400
             summary = generate_pbi_artifacts(str(root), bp)
@@ -2383,6 +3087,27 @@ def create_app(workspace_dir: str) -> Flask:
             "result": res,
             "message": "Refreshed live Power BI model" if res.get("status") == "ok" else "No active Power BI Desktop model found",
         })
+
+    @app.route("/api/save-dax", methods=["POST"])
+    def api_save_dax():
+        try:
+            payload = request.get_json(force=True) or {}
+            measures = payload.get("dax_measures")
+            if not isinstance(measures, list):
+                return jsonify({"status": "error", "error": "Danh sách DAX Measures không hợp lệ"}), 400
+            cleaned = [m for m in measures if (m.get("name") or "").strip()]
+            cfg_dir = root / "config"
+            cfg_dir.mkdir(parents=True, exist_ok=True)
+            (cfg_dir / "custom_dax.json").write_text(
+                json.dumps(cleaned, indent=2, ensure_ascii=False), encoding="utf-8"
+            )
+            bp = parser.load_blueprint_or_empty()
+            if not bp.get("is_empty"):
+                bp["dax_measures"] = cleaned
+                parser.save_blueprint(bp)
+            return jsonify({"status": "ok", "count": len(cleaned)})
+        except Exception as e:
+            return jsonify({"status": "error", "error": str(e)}), 500
 
     @app.route("/api/save-requirement", methods=["POST"])
     def api_save_req():
@@ -2426,6 +3151,50 @@ def create_app(workspace_dir: str) -> Flask:
         except Exception as e:
             return jsonify({"status": "error", "error": str(e)}), 500
 
+    @app.route("/api/inspect-pbip", methods=["POST"])
+    def api_inspect_pbip():
+        try:
+            payload = request.get_json(force=True) or {}
+            pbip_path = (payload.get("pbip_path") or "").strip().strip('"')
+            if not pbip_path:
+                return jsonify({"status": "error", "error": "Chưa nhập đường dẫn file .pbip"}), 400
+            p = Path(pbip_path) if Path(pbip_path).is_absolute() else (root / pbip_path)
+            schema = inspect_existing_pbip(p)
+            return jsonify({"status": "ok", "schema": schema})
+        except Exception as e:
+            return jsonify({"status": "error", "error": str(e)}), 500
+
+    @app.route("/api/run-from-pbip", methods=["POST"])
+    def api_run_from_pbip():
+        try:
+            payload = request.get_json(force=True) or {}
+            pbip_path = (payload.get("pbip_path") or "").strip().strip('"')
+            req_path = (payload.get("req_path") or "").strip().strip('"') or None
+            proj_name = (payload.get("project_name") or "").strip() or None
+            if not pbip_path:
+                return jsonify({"status": "error", "error": "Chưa nhập đường dẫn file .pbip"}), 400
+            bp = compile_blueprint_from_existing_pbip(str(root), pbip_path, req_md_path=req_path, project_name=proj_name)
+            bp = _merge_custom_schema_into_blueprint(root, bp)
+            # Also preserve user-saved custom DAX measures from config/custom_dax.json
+            cdax_p = root / "config" / "custom_dax.json"
+            if cdax_p.is_file():
+                try:
+                    saved_m = json.loads(cdax_p.read_text(encoding="utf-8"))
+                    if isinstance(saved_m, list):
+                        existing_k = {(m.get("name") or "").lower() for m in bp.get("dax_measures", [])}
+                        for sm in saved_m:
+                            sname = (sm.get("name") or "").strip()
+                            if sname and sname.lower() not in existing_k:
+                                bp.setdefault("dax_measures", []).append(sm)
+                                existing_k.add(sname.lower())
+                except Exception:
+                    pass
+            parser.save_blueprint(bp)
+            summary = package_from_existing_pbip(str(root), bp)
+            return jsonify({"status": "ok", "summary": summary})
+        except Exception as e:
+            return jsonify({"status": "error", "error": str(e)}), 500
+
     @app.route("/api/run-pipeline", methods=["POST"])
     def api_run_pipeline():
         try:
@@ -2441,6 +3210,10 @@ def create_app(workspace_dir: str) -> Flask:
                 skip_etl=False,
                 open_pbi=False,
             )
+            bp_after = parser.load_blueprint_or_empty()
+            if not bp_after.get("is_empty"):
+                bp_after = _merge_custom_schema_into_blueprint(root, bp_after)
+                parser.save_blueprint(bp_after)
             return jsonify({"status": "ok", "result": result})
         except Exception as e:
             return jsonify({"status": "error", "error": str(e)}), 500

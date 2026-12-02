@@ -877,8 +877,9 @@ POWERBI_VISUAL_CATALOG: List[Dict[str, Any]] = [
         "11. AppSource & Developer Samples", "appsource_custom", "📆",
         "Trực quan hóa cường độ chỉ số theo từng ô ngày trên lịch tháng/năm (tương tự GitHub contributions).",
         [
-            _role("Date", "Date (Cột ngày tháng)", "column", multi=False, required=True, active_by_default=True),
-            _role("Values", "Measure Data (Giá trị tô màu ngày)", "measure", multi=False, required=True),
+            _role("Date", "Date / Rows (Cột ngày hoặc hàng)", "column", multi=False, required=True, active_by_default=True),
+            _role("Columns", "Columns (Tháng / Thứ trong tuần — tùy chọn)", "column", multi=False, required=False),
+            _role("Values", "Measure Data (Giá trị tô màu nhiệt)", "measure", multi=False, required=True),
             _role("Tooltips", "Tooltips", "any", multi=True, required=False),
         ],
         ["calendar", "calendar heatmap", "lịch nhiệt"],

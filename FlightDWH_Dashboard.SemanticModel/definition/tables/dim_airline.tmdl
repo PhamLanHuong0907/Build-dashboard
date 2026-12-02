@@ -1,0 +1,59 @@
+table dim_airline
+	lineageTag: 70672164-c661-4cbf-a781-05b1f54f8c8f
+
+	column AirlineKey
+		dataType: int64
+		formatString: 0
+		lineageTag: a2f16a06-1a29-4365-a966-72ca970d51c7
+		summarizeBy: none
+		sourceColumn: AirlineKey
+
+		annotation SummarizationSetBy = Automatic
+
+	column AirlineCode
+		dataType: string
+		lineageTag: b6ac34cc-2b48-45b4-9c73-234304f528eb
+		summarizeBy: none
+		sourceColumn: AirlineCode
+
+		annotation SummarizationSetBy = Automatic
+
+	column AirlineName
+		dataType: string
+		lineageTag: 20ca8c80-9c17-43bc-9e34-9b0b9896ed04
+		summarizeBy: none
+		sourceColumn: AirlineName
+
+		annotation SummarizationSetBy = Automatic
+
+	column CarrierType
+		dataType: string
+		lineageTag: 990602a6-f973-445d-adec-b2e12c7d1c68
+		summarizeBy: none
+		sourceColumn: CarrierType
+
+		annotation SummarizationSetBy = Automatic
+
+	column CarrierOTPRankGroup = VAR curType = 'dim_airline'[CarrierType] VAR curRank = RANKX(FILTER(ALL('dim_airline'), 'dim_airline'[CarrierType] = curType), CALCULATE([Arrival OTP (%)]), , DESC, Dense) RETURN SWITCH(curRank, 1, "1. Top 1 OTP", 2, "2. Top 2 OTP", 3, "3. Top 3 OTP", "4. Các hãng khác (Others)")
+		dataType: string
+		lineageTag: a28bec50-94e6-4f0b-8bfb-8ef3918aaa1a
+		summarizeBy: none
+
+	column AirlineLabeled = SWITCH(     'dim_airline'[CarrierType],     "Mainline", "🔵 " & 'dim_airline'[AirlineCode],     "Low-cost", "🟣 " & 'dim_airline'[AirlineCode],     "🟠 " & 'dim_airline'[AirlineCode] )
+		dataType: string
+		lineageTag: cce89dcd-83d6-4b4b-8be6-3548e84981ea
+		summarizeBy: none
+
+	partition dim_airline = m
+		mode: import
+		source =
+				let
+				  Source = Sql.Database("localhost", "FlightDWH"),
+				  #"Navigation 1" = Source{[Schema = "mart_perf", Item = "dim_airline"]}[Data]
+				in
+				  #"Navigation 1"
+
+	changedProperty = Name
+
+	annotation PBI_ResultType = Table
+

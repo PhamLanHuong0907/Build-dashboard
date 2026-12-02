@@ -1,0 +1,62 @@
+relationship 2c951fd7-d897-4bf3-9f77-ec0db76e41a3
+	joinOnDateBehavior: datePartOnly
+	fromColumn: fact_flight.ScheduledDepDateTime
+	toColumn: LocalDateTable_56f6a6f4-d8de-4549-a5e6-a99f9e3e2eae.Date
+
+relationship 91d55726-9a48-486e-9746-033ce730b629
+	joinOnDateBehavior: datePartOnly
+	fromColumn: fact_flight.ActualDepDateTime
+	toColumn: LocalDateTable_c69ca907-d193-483a-9875-71376e3ff94a.Date
+
+relationship AutoDetected_237c1007-e2e8-40ad-98e2-3cedee4e3622
+	fromColumn: fact_delay_cause.DelayCauseKey
+	toColumn: dim_delay_cause.DelayCauseKey
+
+relationship AutoDetected_402bfcf3-b4bb-43e7-9706-50dc70f5bc39
+	fromColumn: fact_delay_cause.DateKey
+	toColumn: dim_date.DateKey
+
+relationship AutoDetected_1f78649a-1bb6-426d-820b-61ff944cb1ba
+	fromColumn: fact_flight.DateKey
+	toColumn: dim_date.DateKey
+
+relationship AutoDetected_02676a9e-1c97-4dbb-a907-f9c573923bd6
+	fromColumn: fact_delay_cause.AirlineKey
+	toColumn: dim_airline.AirlineKey
+
+relationship AutoDetected_faa563ac-9dad-457b-bd27-e62d49e1afc6
+	fromColumn: fact_flight.AirlineKey
+	toColumn: dim_airline.AirlineKey
+
+relationship AutoDetected_e5f67678-49b5-43a5-b151-8194833ab105
+	fromColumn: fact_delay_cause.OriginAirportKey
+	toColumn: dim_origin_airport.OriginAirportKey
+
+relationship AutoDetected_277374d2-5697-4590-a8a8-dd6deba21be7
+	fromColumn: fact_flight.OriginAirportKey
+	toColumn: dim_origin_airport.OriginAirportKey
+
+relationship AutoDetected_da5e3be6-1efe-41d8-a3f5-378e215851b5
+	fromColumn: fact_delay_cause.DestAirportKey
+	toColumn: dim_dest_airport.DestAirportKey
+
+relationship AutoDetected_cea6af3e-663b-4038-abae-4ea562d0416a
+	fromColumn: fact_flight.DestAirportKey
+	toColumn: dim_dest_airport.DestAirportKey
+
+relationship AutoDetected_80964de5-4698-4b7e-b15e-2b056e2fab21
+	fromColumn: fact_flight.CancellationKey
+	toColumn: dim_cancellation.CancellationKey
+
+relationship AutoDetected_6cb4be47-df21-476e-87a6-fd66775d3755
+	fromColumn: fact_flight.DelayBucketKey
+	toColumn: dim_delay_bucket.DelayBucketKey
+
+relationship AutoDetected_61ec8878-b906-475f-95e1-5823f64592b4
+	fromColumn: fact_flight.DistanceGroupKey
+	toColumn: dim_distance_group.DistanceGroupKey
+
+relationship 7d8ed078-bde6-0600-d14a-5ad523af6d3e
+	fromColumn: fact_flight.DepTimeKey
+	toColumn: dim_time.TimeKey
+

@@ -1,0 +1,86 @@
+table dim_origin_airport
+	lineageTag: 23617ab0-8ebe-4516-a09b-215cfcb299bf
+
+	column OriginAirportKey
+		dataType: int64
+		formatString: 0
+		lineageTag: e8fbb606-79ff-4da2-bf64-9c5f4b79ec8c
+		summarizeBy: none
+		sourceColumn: OriginAirportKey
+
+		annotation SummarizationSetBy = Automatic
+
+	column OriginCode
+		dataType: string
+		lineageTag: 5070304d-a771-429c-a808-06ac03c177f0
+		summarizeBy: none
+		sourceColumn: OriginCode
+
+		annotation SummarizationSetBy = Automatic
+
+	column OriginCity
+		dataType: string
+		lineageTag: accb5421-e9ed-43cd-b2ae-fd9808fa0f93
+		summarizeBy: none
+		sourceColumn: OriginCity
+
+		annotation SummarizationSetBy = Automatic
+
+	column OriginCityState
+		dataType: string
+		lineageTag: 442a61d4-83d3-408c-b79b-2437aa926aaa
+		summarizeBy: none
+		sourceColumn: OriginCityState
+
+		annotation SummarizationSetBy = Automatic
+
+	column OriginStateCode
+		dataType: string
+		lineageTag: a190cfdc-e5e5-4a2e-844c-931d770252b3
+		summarizeBy: none
+		sourceColumn: OriginStateCode
+
+		annotation SummarizationSetBy = Automatic
+
+	column OriginState
+		dataType: string
+		lineageTag: f7b6e148-c943-4a98-96b3-1447bf9dfd91
+		summarizeBy: none
+		sourceColumn: OriginState
+
+		annotation SummarizationSetBy = Automatic
+
+	column OriginRegion
+		dataType: string
+		lineageTag: fac4c2bd-1647-4733-a901-0e7128b325f8
+		summarizeBy: none
+		sourceColumn: OriginRegion
+
+		annotation SummarizationSetBy = Automatic
+
+	column OriginCountry
+		dataType: string
+		lineageTag: b6be29d0-7475-45f1-a215-fd09c23d7c37
+		summarizeBy: none
+		sourceColumn: OriginCountry
+
+		annotation SummarizationSetBy = Automatic
+
+	column AirportABC = VAR curFlights = CALCULATE(COUNTROWS('fact_flight')) VAR totalFlights = CALCULATE(COUNTROWS('fact_flight'), ALL('dim_origin_airport')) VAR cumFlights = SUMX(FILTER(ALL('dim_origin_airport'), CALCULATE(COUNTROWS('fact_flight')) >= curFlights), CALCULATE(COUNTROWS('fact_flight'))) VAR cumPct = DIVIDE(cumFlights, totalFlights) RETURN IF(curFlights = 0 || ISBLANK(curFlights), "Không khai thác", SWITCH(TRUE(), cumPct <= 0.805, "Nhóm A - Hub trọng điểm (~80%)", cumPct <= 0.952, "Nhóm B - Trung bình (80-95%)", "Nhóm C - Sân bay nhỏ (5% còn lại)"))
+		dataType: string
+		lineageTag: 9c4f21a1-5b88-4e20-b63a-7a3e0d921104
+		summarizeBy: none
+
+	partition dim_origin_airport = m
+		mode: import
+		source =
+				let
+				  Source = Sql.Database("localhost", "FlightDWH"),
+				  #"Navigation 1" = Source{[Schema = "mart_perf", Item = "dim_origin_airport"]}[Data]
+				in
+				  #"Navigation 1"
+
+	changedProperty = Name
+
+	annotation PBI_ResultType = Table
+

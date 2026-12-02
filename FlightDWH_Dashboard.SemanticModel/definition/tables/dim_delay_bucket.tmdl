@@ -1,0 +1,79 @@
+table dim_delay_bucket
+	lineageTag: 4a8921af-2b0a-4595-bf41-9a2e03889650
+
+	column DelayBucketKey
+		dataType: int64
+		formatString: 0
+		lineageTag: d3c98623-fc45-4f22-a42f-f511c33c2428
+		summarizeBy: none
+		sourceColumn: DelayBucketKey
+
+		annotation SummarizationSetBy = Automatic
+
+	column BucketName
+		dataType: string
+		lineageTag: 4db8f86d-b692-4499-8469-828bc700a951
+		summarizeBy: none
+		sourceColumn: BucketName
+		sortByColumn: SortOrder
+
+		changedProperty = SortByColumn
+
+		annotation SummarizationSetBy = Automatic
+
+	column FlightStatus
+		dataType: string
+		lineageTag: 899f49ac-7f6d-494c-b6cc-1e3cf7411003
+		summarizeBy: none
+		sourceColumn: FlightStatus
+
+		annotation SummarizationSetBy = Automatic
+
+	column FlightStatusVI
+		dataType: string
+		lineageTag: 414a31f9-809c-4e5d-b695-d728d4e715bf
+		summarizeBy: none
+		sourceColumn: FlightStatusVI
+
+		annotation SummarizationSetBy = Automatic
+
+	column MinArrDelay
+		dataType: int64
+		formatString: 0
+		lineageTag: 73dd8a1a-8680-465f-a4c0-2dd5d18e12b4
+		summarizeBy: none
+		sourceColumn: MinArrDelay
+
+		annotation SummarizationSetBy = Automatic
+
+	column MaxArrDelay
+		dataType: int64
+		formatString: 0
+		lineageTag: f47258e5-6003-492a-98b5-71ef59cc5efc
+		summarizeBy: none
+		sourceColumn: MaxArrDelay
+
+		annotation SummarizationSetBy = Automatic
+
+	column SortOrder
+		dataType: int64
+		formatString: 0
+		lineageTag: 282f9295-95e6-4865-96c3-f787ee793373
+		summarizeBy: none
+		sourceColumn: SortOrder
+
+		annotation SummarizationSetBy = Automatic
+
+	partition dim_delay_bucket = m
+		mode: import
+		source =
+				let
+				  Source = Sql.Database("localhost", "FlightDWH"),
+				  #"Navigation 1" = Source{[Schema = "mart_perf", Item = "dim_delay_bucket"]}[Data]
+				in
+				  #"Navigation 1"
+
+	changedProperty = Name
+
+	annotation PBI_ResultType = Table
+
